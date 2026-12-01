@@ -66,7 +66,7 @@
   --sl-color-primary-800: #b33a17;
   --sl-color-primary-900: #8f3016;
   --sl-color-primary-950: #4d160a;
-  --sl-font-sans: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC',
+  --sl-font-sans: 'DM Sans Variable', 'DM Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans',
     'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   --sl-input-background-color: rgba(40, 32, 24, 0.05);
   --sl-input-background-color-hover: rgba(40, 32, 24, 0.07);

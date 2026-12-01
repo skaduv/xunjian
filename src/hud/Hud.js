@@ -8,7 +8,7 @@
  *
  * 面板只通过 window.CampusTwin API 驱动三维场景，不直接触碰 three.js 对象。
  */
-import '@fontsource-variable/inter';
+import '@fontsource-variable/dm-sans';
 import '@shoelace-style/shoelace/dist/themes/light.css';
 import '@shoelace-style/shoelace/dist/components/button/button.js';
 import '@shoelace-style/shoelace/dist/components/icon-button/icon-button.js';
