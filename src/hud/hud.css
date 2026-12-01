@@ -10,25 +10,27 @@
 :root,
 .sl-theme-light {
   /* 白色哑光 + 磨砂亚克力：乳白半透明底、强模糊提亮、细白高光边、柔和多层投影、极细颗粒噪点 */
-  --g-bg: linear-gradient(155deg, rgba(248, 246, 243, 0.3) 0%, rgba(232, 228, 223, 0.22) 55%, rgba(220, 215, 209, 0.26) 100%);
-  --g-filter: blur(9px) saturate(0.55) brightness(1.0) contrast(0.9);
-  --g-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.45 0 0 0 0 0.5 0 0 0 0 0.58 0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  --g-edge: rgba(255, 255, 255, 0.6);
-  --g-line: rgba(40, 32, 24, 0.08);
-  --g-line-strong: rgba(40, 32, 24, 0.14);
-  --g-shadow: 0 1px 1px rgba(40, 32, 24, 0.04), 0 8px 18px -8px rgba(40, 32, 24, 0.18), 0 32px 64px -28px rgba(40, 32, 24, 0.36);
-  --g-inner: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(255, 255, 255, 0.35), inset 0 -18px 30px -24px rgba(200, 186, 170, 0.45);
+  /* 乳白磨砂玻璃（参考：雾面亚克力）：较高不透明度 + 强模糊 + 提亮，保证文字对比度 */
+  --g-bg: linear-gradient(160deg, rgba(252, 251, 249, 0.8) 0%, rgba(245, 243, 239, 0.74) 55%, rgba(238, 235, 230, 0.78) 100%);
+  --g-filter: blur(28px) saturate(1.15) brightness(1.12);
+  --g-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.45 0 0 0 0 0.5 0 0 0 0 0.58 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --g-edge: rgba(255, 255, 255, 0.75);
+  --g-line: rgba(30, 26, 22, 0.09);
+  --g-line-strong: rgba(30, 26, 22, 0.16);
+  --g-shadow: 0 1px 2px rgba(30, 26, 22, 0.05), 0 10px 24px -10px rgba(30, 26, 22, 0.22), 0 30px 60px -30px rgba(30, 26, 22, 0.3);
+  --g-inner: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(255, 255, 255, 0.4);
 
-  /* 内嵌凸起元件：乳白实体块 */
-  --g-tile: linear-gradient(180deg, rgba(255, 255, 255, 0.46), rgba(248, 246, 243, 0.3));
-  --g-tile-flat: rgba(255, 255, 255, 0.55);
-  --g-tile-hover: rgba(255, 255, 255, 0.92);
-  --g-tile-shadow: 0 1px 2px rgba(40, 32, 24, 0.06), 0 4px 10px -6px rgba(40, 32, 24, 0.12), inset 0 1px 0 #fff;
-  --g-well: rgba(40, 32, 24, 0.055);
+  /* 内嵌元件：选中/卡片为实白，平铺为更亮的乳白 */
+  --g-tile: linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.62));
+  --g-tile-flat: rgba(255, 255, 255, 0.7);
+  --g-tile-hover: rgba(255, 255, 255, 0.95);
+  --g-tile-shadow: 0 1px 2px rgba(30, 26, 22, 0.06), 0 6px 14px -8px rgba(30, 26, 22, 0.18), inset 0 1px 0 #fff;
+  --g-well: rgba(30, 26, 22, 0.06);
 
-  --t-1: #1f1d1a;
-  --t-2: rgba(44, 38, 32, 0.7);
-  --t-3: rgba(44, 38, 32, 0.5);
+  /* 文字：深炭灰，次级文字也保持 ≥ 4.5:1 对比 */
+  --t-1: #16140f;
+  --t-2: rgba(28, 24, 20, 0.78);
+  --t-3: rgba(28, 24, 20, 0.6);
 
   /* 强调色：亚克力边缘冷光青 */
   --acc: #f26b3a;
@@ -88,6 +90,7 @@ body.hud-on .campus-caption {
   position: absolute;
   inset: 0;
   color: var(--t-1);
+  text-shadow: 0 0 1px rgba(255, 255, 255, 0.6);
   font-family: var(--sl-font-sans);
   font-size: 13px;
   line-height: 1.4;
