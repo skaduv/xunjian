@@ -922,6 +922,13 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
     hud.querySelector('[data-act="daynight"]').name = night ? 'sun' : 'moon-stars';
     hud.dataset.light = night ? 'night' : m === 'dusk' ? 'dusk' : 'day';
   };
+  // 面板主题：默认深色玻璃 + 白字（高对比）；?theme=light 恢复乳白玻璃，白天亮色、夜间自动转深
+  const themeParam = new URLSearchParams(location.search).get('theme');
+  const syncTheme = () => {
+    hud.dataset.theme = themeParam === 'light' && hud.dataset.light !== 'night' ? 'light' : 'dark';
+  };
+  new MutationObserver(syncTheme).observe(hud, { attributes: true, attributeFilter: ['data-light'] });
+  syncTheme();
   const onFs = () => {
     const b = hud.querySelector('[data-act="fullscreen"]');
     if (b) b.name = document.fullscreenElement ? 'fullscreen-exit' : 'arrows-fullscreen';
