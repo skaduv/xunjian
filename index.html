@@ -13,6 +13,11 @@
         padding: 0;
       }
 
+      /* HUD 以 1920×1080 为设计基准（1rem = 16px），按视口等比缩放：2K ≈ 1.33×，4K = 2× */
+      html {
+        font-size: clamp(13px, min(100vw / 120, 100vh / 67.5), 48px);
+      }
+
       html,
       body {
         width: 100%;

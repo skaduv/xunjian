@@ -19,7 +19,6 @@ import '@shoelace-style/shoelace/dist/components/radio-button/radio-button.js';
 import '@shoelace-style/shoelace/dist/components/range/range.js';
 import '@shoelace-style/shoelace/dist/components/badge/badge.js';
 import '@shoelace-style/shoelace/dist/components/tooltip/tooltip.js';
-import '@shoelace-style/shoelace/dist/components/progress-ring/progress-ring.js';
 import '@shoelace-style/shoelace/dist/components/input/input.js';
 import '@shoelace-style/shoelace/dist/components/avatar/avatar.js';
 import './hud.css';
@@ -89,27 +88,22 @@ function headingText(h) {
 
 function trendSvg(values) {
   const w = 300;
-  const h = 92;
+  const h = 52;
   const max = Math.max(...values, 1);
   const n = values.length;
   const slot = w / n;
-  const bw = Math.min(22, slot * 0.46);
+  const bw = Math.min(16, slot * 0.4);
   const peak = values.indexOf(max);
   const bars = values
     .map((v, i) => {
-      const bh = Math.max(4, (v / max) * (h - 18));
+      const bh = Math.max(3, (v / max) * (h - 14));
       const x = i * slot + (slot - bw) / 2;
       const y = h - bh;
-      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="${(bw / 2.6).toFixed(1)}" class="bar ${i === peak ? 'bar--peak' : ''}"/>
-        ${i === peak ? `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 6).toFixed(1)}" class="bar__val">${v}</text>` : ''}`;
+      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="${(bw / 3).toFixed(1)}" class="bar ${i === peak ? 'bar--peak' : ''}"/>
+        ${i === peak ? `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" class="bar__val">${v}</text>` : ''}`;
     })
     .join('');
   return `<svg viewBox="0 0 ${w} ${h}" class="trend-svg" preserveAspectRatio="none">
-      <defs>
-        <linearGradient id="barPeak" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stop-color="#ffb48f"/><stop offset="1" stop-color="#e8461e"/>
-        </linearGradient>
-      </defs>
       <line x1="0" x2="${w}" y1="${h - 0.5}" y2="${h - 0.5}" class="trend-base"/>
       ${bars}
     </svg>`;
@@ -198,87 +192,54 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
         </div>
       </div>
 
-      <!-- ============ 左列：态势 ============ -->
+      <!-- ============ 左列：状态 → 事件 → 趋势 ============ -->
       <aside class="col-left">
-        <section class="card glass">
+        <section class="card glass status-card" data-ref="statusCard">
           <header class="card__head">
-            <span class="eyebrow">安防态势</span>
+            <span class="eyebrow">园区安防</span>
             <span class="live"><span class="live__dot"></span>实时</span>
           </header>
-          <div class="hero-kpi">
-            <div>
-              <div class="hero-kpi__num"><span data-ref="kOnlineRate">100</span><small>%</small></div>
-              <div class="hero-kpi__label">设备在线率 · <span data-ref="kTotal">16</span> 路摄像头</div>
+          <div class="status-line">
+            <span class="status-icon" data-ref="statusIcon"><sl-icon name="shield-check"></sl-icon></span>
+            <div class="status-text">
+              <div class="status-title" data-ref="statusTitle">园区运行正常</div>
+              <div class="status-sub"><span data-ref="kTotal">16</span> 路摄像头 · 在线率 <b data-ref="kOnlineRate">100</b>% · NVR 3/3</div>
             </div>
-            <sl-progress-ring data-ref="ring" value="100"></sl-progress-ring>
           </div>
           <div class="tiles">
             <div class="tile"><span class="tile__k"><i class="sw sw--ok"></i>在线</span><b data-ref="kOnline">0</b></div>
-            <div class="tile"><span class="tile__k"><i class="sw sw--crit"></i>告警</span><b data-ref="kAlarm">0</b></div>
+            <div class="tile tile--alarm" data-ref="tileAlarm"><span class="tile__k"><i class="sw sw--crit"></i>告警</span><b data-ref="kAlarm">0</b></div>
             <div class="tile"><span class="tile__k"><i class="sw sw--off"></i>离线</span><b data-ref="kOff">0</b></div>
-            <div class="tile"><span class="tile__k"><i class="sw sw--acc"></i>NVR</span><b>3<small>/3</small></b></div>
           </div>
-        </section>
-
-        <section class="card glass">
-          <header class="card__head">
-            <span class="eyebrow">告警趋势</span>
-            <sl-radio-group size="small" value="7d" data-ref="trendRange" class="seg">
-              <sl-radio-button value="24h">24h</sl-radio-button>
-              <sl-radio-button value="7d">7 天</sl-radio-button>
-            </sl-radio-group>
-          </header>
-          <div class="trend-head">
-            <span class="trend-total" data-ref="tTotal">0</span>
-            <span class="delta" data-ref="tDelta"></span>
-          </div>
-          <div class="trend" data-ref="trend"></div>
-          <div class="trend-axis" data-ref="trendAxis"></div>
         </section>
 
         <section class="card glass card--grow">
           <header class="card__head">
             <span class="eyebrow">实时事件</span>
-            <span class="muted small">AI 识别 · 演示</span>
+            <span class="muted small">点击定位 · AI 识别</span>
           </header>
           <ul class="events" data-ref="events"></ul>
+        </section>
+
+        <section class="card glass trend-card">
+          <header class="card__head">
+            <div class="trend-head">
+              <span class="eyebrow">告警趋势</span>
+              <span class="trend-total" data-ref="tTotal">0</span>
+              <span class="delta" data-ref="tDelta"></span>
+            </div>
+            <sl-radio-group size="small" value="7d" data-ref="trendRange" class="seg">
+              <sl-radio-button value="24h">24h</sl-radio-button>
+              <sl-radio-button value="7d">7 天</sl-radio-button>
+            </sl-radio-group>
+          </header>
+          <div class="trend" data-ref="trend"></div>
+          <div class="trend-axis" data-ref="trendAxis"></div>
         </section>
       </aside>
 
       <!-- ============ 右列：上下文面板 ============ -->
       <aside class="col-right">
-        <!-- 总览 -->
-        <section class="card glass panel" data-panel="overview">
-          <header class="card__head"><span class="eyebrow">图层</span></header>
-          <div class="layers">
-            <label class="layer">
-              <span class="layer__icon layer__icon--cyan"><sl-icon name="pin-map"></sl-icon></span>
-              <span class="layer__text"><b>摄像头点位</b><small>16 路设备定位钉</small></span>
-              <sl-switch size="small" checked data-ref="tgMarkers"></sl-switch>
-            </label>
-            <label class="layer">
-              <span class="layer__icon layer__icon--violet"><sl-icon name="cone-striped"></sl-icon></span>
-              <span class="layer__text"><b>全部视锥</b><small>视场范围与地面覆盖区</small></span>
-              <sl-switch size="small" data-ref="tgFov"></sl-switch>
-            </label>
-            <label class="layer">
-              <span class="layer__icon layer__icon--amber"><sl-icon name="bounding-box"></sl-icon></span>
-              <span class="layer__text"><b>安全防区</b><small>危化 · 消防 · 临水 · 禁区</small></span>
-              <sl-switch size="small" data-ref="tgZones"></sl-switch>
-            </label>
-          </div>
-          <div class="divider"></div>
-          <header class="card__head"><span class="eyebrow">状态图例</span></header>
-          <div class="legend">
-            <span><i class="sw sw--pin"></i>在线</span>
-            <span><i class="sw sw--crit"></i>紧急告警</span>
-            <span><i class="sw sw--warn"></i>工单告警</span>
-            <span><i class="sw sw--tamper"></i>遮挡篡改</span>
-            <span><i class="sw sw--off"></i>离线</span>
-          </div>
-          <div class="hint"><sl-icon name="crosshair"></sl-icon>点击场景中的定位钉查看实时画面</div>
-        </section>
-
         <!-- 监控 -->
         <section class="panel panel--monitor" data-panel="monitor">
           <div class="detail" data-ref="detail">
@@ -381,22 +342,53 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
 
       <!-- ============ 地图工具 ============ -->
       <nav class="tools glass">
+        <sl-tooltip content="复位视角（指北）" placement="left"><button class="north" data-act="reset" aria-label="复位视角"><svg viewBox="0 0 24 24" data-ref="northNeedle"><path d="M12 3l4 9h-8z" class="n-n"/><path d="M12 21l-4-9h8z" class="n-s"/></svg></button></sl-tooltip>
+        <i class="tools__sep"></i>
         <sl-tooltip content="放大" placement="left"><sl-icon-button name="plus-lg" label="放大" data-act="zoomIn"></sl-icon-button></sl-tooltip>
         <sl-tooltip content="缩小" placement="left"><sl-icon-button name="dash-lg" label="缩小" data-act="zoomOut"></sl-icon-button></sl-tooltip>
         <i class="tools__sep"></i>
-        <sl-tooltip content="复位视角" placement="left"><sl-icon-button name="compass" label="复位视角" data-act="reset"></sl-icon-button></sl-tooltip>
-        <sl-tooltip content="昼 / 夜" placement="left"><sl-icon-button name="moon-stars" label="昼夜" data-act="daynight"></sl-icon-button></sl-tooltip>
+        <sl-tooltip content="图层" placement="left"><sl-icon-button name="layers" label="图层" data-act="layers" data-ref="layersBtn"></sl-icon-button></sl-tooltip>
+        <sl-tooltip content="昼 / 夜（N）" placement="left"><sl-icon-button name="moon-stars" label="昼夜" data-act="daynight"></sl-icon-button></sl-tooltip>
+        <sl-tooltip content="专注场景（H）" placement="left"><sl-icon-button name="eye" label="专注场景" data-act="focus"></sl-icon-button></sl-tooltip>
         <sl-tooltip content="全屏" placement="left"><sl-icon-button name="arrows-fullscreen" label="全屏" data-act="fullscreen"></sl-icon-button></sl-tooltip>
       </nav>
 
-      <!-- ============ 状态栏 ============ -->
-      <footer class="statusbar glass">
-        <span class="sb"><sl-icon name="compass"></sl-icon><span data-ref="sbHeading">北 0°</span></span>
-        <span class="sb"><sl-icon name="stack"></sl-icon><span data-ref="sbFloor">整楼</span></span>
-        <span class="sb"><sl-icon name="sun"></sl-icon><span data-ref="sbLight">白昼</span></span>
-        <span class="sb sb--orbit" data-ref="sbOrbit"><i class="live__dot"></i>巡航中</span>
-        <span class="sb sb--hint">左键旋转 · 右键平移 · 滚轮缩放</span>
+      <!-- 图层浮层 -->
+      <section class="layers-pop glass" data-ref="layersPop">
+        <header class="card__head"><span class="eyebrow">图层</span><sl-icon-button name="x-lg" label="关闭" data-ref="layersClose"></sl-icon-button></header>
+        <div class="layers">
+          <label class="layer">
+            <span class="layer__icon"><sl-icon name="pin-map"></sl-icon></span>
+            <span class="layer__text"><b>摄像头点位</b><small>16 路设备定位钉</small></span>
+            <sl-switch size="small" checked data-ref="tgMarkers"></sl-switch>
+          </label>
+          <label class="layer">
+            <span class="layer__icon"><sl-icon name="cone-striped"></sl-icon></span>
+            <span class="layer__text"><b>全部视锥</b><small>视场范围与地面覆盖区</small></span>
+            <sl-switch size="small" data-ref="tgFov"></sl-switch>
+          </label>
+          <label class="layer">
+            <span class="layer__icon"><sl-icon name="bounding-box"></sl-icon></span>
+            <span class="layer__text"><b>安全防区</b><small>危化 · 消防 · 临水 · 禁区</small></span>
+            <sl-switch size="small" data-ref="tgZones"></sl-switch>
+          </label>
+        </div>
+      </section>
+
+      <!-- ============ 底部：图例 + 状态 ============ -->
+      <footer class="legend-bar glass">
+        <span class="lg"><i class="sw sw--pin"></i>在线</span>
+        <span class="lg"><i class="sw sw--crit"></i>紧急</span>
+        <span class="lg"><i class="sw sw--warn"></i>工单</span>
+        <span class="lg"><i class="sw sw--tamper"></i>遮挡</span>
+        <span class="lg"><i class="sw sw--off"></i>离线</span>
+        <span class="lg-sep"></span>
+        <span class="lg lg--floor" data-ref="sbFloor">整楼</span>
+        <span class="lg lg--orbit"><i class="live__dot"></i>巡航中</span>
+        <span class="lg lg--hint">点击定位钉查看画面</span>
       </footer>
+
+      <button class="focus-exit glass" data-act="focus" data-ref="focusExit"><sl-icon name="eye"></sl-icon>显示面板 · H</button>
 
       <div class="pin-label" data-ref="pinLabel"><div class="pl"><b></b><span></span></div></div>
       <div class="floor-tags" data-ref="floorTags"></div>
@@ -438,7 +430,12 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
     const rate = cams.length ? Math.round(((online + alarm) / cams.length) * 100) : 0;
 
     ref.kOnlineRate.textContent = rate;
-    ref.ring.value = rate;
+    const crit = cams.filter((c) => c.state === 'alarm_critical').length;
+    const level = crit ? 'crit' : alarm ? 'warn' : off ? 'off' : 'ok';
+    ref.statusCard.dataset.level = level;
+    ref.statusTitle.textContent = alarm ? `${alarm} 起告警待处置` : off ? `${off} 路设备离线` : '园区运行正常';
+    ref.statusIcon.innerHTML = `<sl-icon name="${alarm ? 'exclamation-triangle-fill' : 'shield-check'}"></sl-icon>`;
+    ref.tileAlarm.classList.toggle('is-hot', alarm > 0);
     ref.kTotal.textContent = cams.length;
     ref.kOnline.textContent = online;
     ref.kAlarm.textContent = alarm;
@@ -540,11 +537,15 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
     const d = DEMO_TREND[ref.trendRange.value] || DEMO_TREND['7d'];
     ref.trend.innerHTML = trendSvg(d.values);
     ref.trendAxis.innerHTML = d.labels.map((l) => `<span>${l}</span>`).join('');
-    ref.tTotal.innerHTML = `${d.total}<small> 起</small>`;
+    ref.tTotal.innerHTML = `${d.total}<small>起</small>`;
     ref.tDelta.className = `delta ${d.delta > 0 ? 'delta--up' : 'delta--down'}`;
-    ref.tDelta.textContent = `${d.delta > 0 ? '↑' : '↓'} ${Math.abs(d.delta)}% 环比`;
+    ref.tDelta.textContent = `${d.delta > 0 ? '↑' : '↓'}${Math.abs(d.delta)}%`;
   }
   ref.trendRange.addEventListener('sl-change', renderTrend);
+  ref.statusCard.addEventListener('click', () => {
+    const hot = api.listCameras().find((c) => ALARM_STATES.has(c.state));
+    if (hot) api.selectCamera(hot.id, { fly: true });
+  });
 
   /* ---------------- 图层 ---------------- */
   ref.tgMarkers.addEventListener('sl-change', () => api.setMarkersVisible(ref.tgMarkers.checked));
@@ -674,10 +675,22 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
   ref.tgExplode.addEventListener('sl-change', () => api.setExploded(ref.tgExplode.checked));
 
   /* ---------------- 工具 ---------------- */
+  function setLayersOpen(open) {
+    hud.classList.toggle('layers-open', open);
+  }
+  function toggleFocus(force) {
+    const on = typeof force === 'boolean' ? force : !hud.classList.contains('is-focus');
+    hud.classList.toggle('is-focus', on);
+    if (on) setLayersOpen(false);
+  }
+  ref.layersClose.addEventListener('click', () => setLayersOpen(false));
+  ref.focusExit.addEventListener('click', () => toggleFocus(false));
   hud.querySelector('.tools').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-act]');
     if (!btn) return;
     const act = btn.dataset.act;
+    if (act === 'layers') return setLayersOpen(!hud.classList.contains('layers-open'));
+    if (act === 'focus') return toggleFocus();
     if (act === 'zoomIn') api.zoomBy(0.72);
     else if (act === 'zoomOut') api.zoomBy(1.38);
     else if (act === 'reset') api.resetView();
@@ -690,7 +703,7 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
   const syncLighting = (m) => {
     const night = m === 'night';
     hud.querySelector('[data-act="daynight"]').name = night ? 'sun' : 'moon-stars';
-    ref.sbLight.textContent = night ? '星夜' : m === 'dusk' ? '暮光' : '白昼';
+    hud.dataset.light = night ? 'night' : m === 'dusk' ? 'dusk' : 'day';
   };
   const onFs = () => {
     const b = hud.querySelector('[data-act="fullscreen"]');
@@ -699,7 +712,14 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
   document.addEventListener('fullscreenchange', onFs);
 
   const onKey = (e) => {
+    const tag = e.target?.tagName;
+    const typing = tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable || tag === 'SL-INPUT';
+    if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'h' || e.key === 'H')) {
+      toggleFocus();
+      return;
+    }
     if (e.key !== 'Escape') return;
+    if (hud.classList.contains('layers-open')) return setLayersOpen(false);
     if (api.isDroneOrbiting()) api.stopDroneOrbit();
     else if (api.getSelectedCamera()) api.selectCamera(null);
   };
@@ -805,7 +825,7 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
     const txt = `${ht.dir} ${ht.deg}°`;
     if (txt !== lastHeadingTxt) {
       lastHeadingTxt = txt;
-      ref.sbHeading.textContent = txt;
+      ref.northNeedle.style.transform = `rotate(${-h}deg)`;
     }
 
     if (api.isDroneOrbiting()) {
