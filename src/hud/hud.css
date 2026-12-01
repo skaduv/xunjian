@@ -2083,21 +2083,28 @@ body.hud-on .campus-caption {
  * v3：工具栏固定最右 · 运行统计 · 交互图例 · 点位聚合 · 趋势图增强
  * ===================================================================== */
 
-/* ---- 工具栏永远贴最右，右列让出工具栏宽度：任何模式/昼夜下都不再移动 ---- */
+/* ---- 右侧布局：大面板贴最右，工具栏在其左侧；面板隐藏时工具栏自动吸附到右边缘 ---- */
 :root {
   --tools-w: 3rem;
 }
+.hud {
+  --tools-right: var(--edge);
+}
+.hud.has-right {
+  --tools-right: calc(var(--edge) + var(--right-w) + var(--gap));
+}
 .tools {
-  right: var(--edge) !important;
+  right: var(--tools-right) !important;
   width: var(--tools-w);
   box-sizing: border-box;
-  transition: none;
+  transition: right 0.32s var(--ease);
 }
 .col-right {
-  right: calc(var(--edge) + var(--tools-w) + var(--gap));
+  right: var(--edge);
 }
 .layers-pop {
-  right: calc(var(--edge) + var(--tools-w) + var(--gap)) !important;
+  right: calc(var(--tools-right) + var(--tools-w) + var(--gap)) !important;
+  transition: opacity 0.18s ease, transform 0.18s var(--ease), right 0.32s var(--ease);
 }
 .legend-bar {
   max-width: calc(100vw - var(--left-w) - var(--right-w) - var(--tools-w) - 2 * var(--edge) - 3 * var(--gap));
@@ -2587,3 +2594,26 @@ body.hud-on .campus-caption {
 }
 .hud[data-light='night'] .cluster::after { background: rgba(255, 255, 255, 0.3); }
 .hud[data-light='night'] .lgf--cluster.is-on.is-on { background: #4f7ee8; }
+
+/* ---- 运行统计收起 ---- */
+.hud.stats-hidden [data-panel='overview'] {
+  display: none !important;
+}
+.stats-head-r {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.panel-min {
+  font-size: 0.875rem;
+  margin: -0.375rem -0.5rem -0.375rem 0;
+}
+.panel-min::part(base) {
+  color: var(--t-3);
+}
+.panel-min::part(base):hover {
+  color: var(--t-1);
+}
+.tools sl-icon-button.is-active::part(base) {
+  color: var(--acc);
+}

@@ -351,7 +351,10 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
         <section class="card glass panel stats" data-panel="overview">
           <header class="card__head">
             <span class="eyebrow">运行统计</span>
-            <span class="muted small">今日 00:00 起</span>
+            <span class="stats-head-r">
+              <span class="muted small">今日 00:00 起</span>
+              <sl-icon-button name="dash-lg" label="收起" class="panel-min" data-ref="statsMin"></sl-icon-button>
+            </span>
           </header>
 
           <div class="st-block">
@@ -486,6 +489,7 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
         <sl-tooltip content="缩小" placement="left"><sl-icon-button name="dash-lg" label="缩小" data-act="zoomOut"></sl-icon-button></sl-tooltip>
         <i class="tools__sep"></i>
         <sl-tooltip content="图层" placement="left"><sl-icon-button name="layers" label="图层" data-act="layers" data-ref="layersBtn"></sl-icon-button></sl-tooltip>
+        <sl-tooltip content="运行统计" placement="left"><sl-icon-button name="bar-chart-line" label="运行统计" data-act="stats" data-ref="statsBtn"></sl-icon-button></sl-tooltip>
         <sl-tooltip content="昼 / 夜（N）" placement="left"><sl-icon-button name="moon-stars" label="昼夜" data-act="daynight"></sl-icon-button></sl-tooltip>
         <sl-tooltip content="专注场景（H）" placement="left"><sl-icon-button name="eye" label="专注场景" data-act="focus"></sl-icon-button></sl-tooltip>
         <sl-tooltip content="全屏" placement="left"><sl-icon-button name="arrows-fullscreen" label="全屏" data-act="fullscreen"></sl-icon-button></sl-tooltip>
@@ -546,6 +550,7 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
     mode = MODES.some((m) => m.key === next) ? next : 'overview';
     hud.dataset.mode = mode;
     if (ref.modes.value !== mode) ref.modes.value = mode;
+    syncRightDock();
   }
   ref.modes.addEventListener('sl-change', () => setMode(ref.modes.value));
 
@@ -879,7 +884,18 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
     const on = typeof force === 'boolean' ? force : !hud.classList.contains('is-focus');
     hud.classList.toggle('is-focus', on);
     if (on) setLayersOpen(false);
+    syncRightDock();
   }
+  // 运行统计面板可收起；收起后工具栏自动吸附到右边缘
+  function setStatsHidden(hidden) {
+    hud.classList.toggle('stats-hidden', hidden);
+    ref.statsBtn.classList.toggle('is-active', !hidden);
+    try {
+      localStorage.setItem('iopl.statsHidden', hidden ? '1' : '0');
+    } catch {}
+    syncRightDock();
+  }
+  ref.statsMin.addEventListener('click', () => setStatsHidden(true));
   ref.layersClose.addEventListener('click', () => setLayersOpen(false));
   ref.focusExit.addEventListener('click', () => toggleFocus(false));
   hud.querySelector('.tools').addEventListener('click', (e) => {
@@ -888,6 +904,10 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
     const act = btn.dataset.act;
     if (act === 'layers') return setLayersOpen(!hud.classList.contains('layers-open'));
     if (act === 'focus') return toggleFocus();
+    if (act === 'stats') {
+      if (mode !== 'overview') setMode('overview');
+      return setStatsHidden(!hud.classList.contains('stats-hidden'));
+    }
     if (act === 'zoomIn') api.zoomBy(0.72);
     else if (act === 'zoomOut') api.zoomBy(1.38);
     else if (act === 'reset') api.resetView();
@@ -949,6 +969,26 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
     ref.clusterBtn.setAttribute('aria-pressed', String(clusterOn));
     clusterDirty = true;
   });
+
+  /* ---------------- 右侧停靠：有可见大面板时工具栏让位，否则吸附右边缘 ---------------- */
+  function syncRightDock() {
+    const colRight = hud.querySelector('.col-right');
+    let has = false;
+    if (!hud.classList.contains('is-focus')) {
+      for (const p of colRight.querySelectorAll(':scope > .panel')) {
+        if (getComputedStyle(p).display !== 'none' && p.offsetHeight > 0) {
+          has = true;
+          break;
+        }
+      }
+    }
+    if (hud.classList.contains('has-right') !== has) hud.classList.toggle('has-right', has);
+  }
+
+  try {
+    if (localStorage.getItem('iopl.statsHidden') === '1') hud.classList.add('stats-hidden');
+  } catch {}
+  ref.statsBtn.classList.toggle('is-active', !hud.classList.contains('stats-hidden'));
 
   /* ---------------- 点位屏幕聚合 ---------------- */
   // 常规点位的图钉在屏幕上相互压叠时（水滴图钉偏高，按椭圆判定：横向 2.75rem、纵向 3.75rem）合并为聚合气泡；
@@ -1197,6 +1237,7 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
     const nowMs = performance.now();
     if (clusterDirty || nowMs - lastClusterAt > 120) {
       lastClusterAt = nowMs;
+      syncRightDock();
       clusterDirty = false;
       computeClusters();
     }
