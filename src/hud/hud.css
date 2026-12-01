@@ -2640,3 +2640,304 @@ body.hud-on .campus-caption {
 .hud[data-theme='dark'] .ev--done .ev__text b { color: rgba(255, 255, 255, 0.88); }
 .hud[data-theme='dark'] .ev__text span,
 .hud[data-theme='dark'] time { color: rgba(255, 255, 255, 0.75); }
+
+/* =====================================================================
+ * v4：BoardUI 皮肤（https://www.boardui.com，深色模式语义令牌 1:1 复刻）
+ *   图标：Remix Icon（icons.js）
+ *   按钮 / 图标按钮 / 分段控件 / 标签 Chip / 计数 Counter / 状态点 / 提示框 / 表格 / 开关 / 输入框
+ *   不引入 React，保持原生 + Shoelace，只换外观
+ * ===================================================================== */
+.hud[data-theme='dark'] {
+  --bu-n50: #fafafa;
+  --bu-n300: #d4d4d4;
+  --bu-n400: #a3a3a3;
+  --bu-n500: #737373;
+  --bu-n600: #525252;
+  --bu-n700: #404040;
+  --bu-n800: #262626;
+  --bu-n900: #171717;
+  --bu-n925: #121212;
+  --bu-blue-300: #8ec5ff;
+  --bu-blue-400: #3392ff;
+  --bu-blue-500: #2b7fff;
+  --bu-blue-600: #155dfc;
+  --bu-blue-700: #1447e6;
+  --bu-primary: linear-gradient(180deg, var(--bu-blue-500) 0%, var(--bu-blue-600) 100%);
+  --bu-primary-hover: linear-gradient(180deg, var(--bu-blue-400) 0%, var(--bu-blue-500) 100%);
+  --bu-primary-active: linear-gradient(180deg, var(--bu-blue-600) 0%, var(--bu-blue-700) 100%);
+  --bu-shadow-2xs: 0 1px rgb(0 0 0 / 0.16);
+  --bu-shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.18);
+  --bu-shadow-dropdown: 0 1px 1px 0 rgb(0 0 0 / 0.14), 0 4px 4px 0 rgb(0 0 0 / 0.1);
+  --bu-r-sm: 4px;
+  --bu-r-md: 6px;
+  --bu-r-lg: 8px;
+  --bu-r-2lg: 10px;
+  --bu-r-card: 1rem;
+
+  /* 面板：BoardUI 中性灰（去掉蓝调），保持半透明玻璃 */
+  --g-bg: linear-gradient(180deg, rgba(23, 23, 23, 0.88) 0%, rgba(18, 18, 18, 0.86) 100%);
+  --g-edge: rgba(64, 64, 64, 0.9);
+  --g-line: rgba(255, 255, 255, 0.07);
+  --g-line-strong: rgba(255, 255, 255, 0.12);
+  --g-tile: var(--bu-n800);
+  --g-tile-flat: var(--bu-n800);
+  --g-tile-hover: var(--bu-n700);
+  --g-well: var(--bu-n925);
+  --acc: var(--bu-blue-400);
+
+  --sl-input-background-color: var(--bu-n800);
+  --sl-input-background-color-hover: var(--bu-n800);
+  --sl-input-background-color-focus: var(--bu-n800);
+  --sl-input-border-color: var(--bu-n700);
+  --sl-input-border-color-hover: var(--bu-n600);
+  --sl-input-border-color-focus: var(--bu-blue-500);
+  --sl-input-border-radius-small: var(--bu-r-lg);
+  --sl-input-border-radius-medium: var(--bu-r-2lg);
+  --sl-focus-ring-color: var(--bu-blue-500);
+}
+
+/* ---- 按钮 Button：primary 渐变 / secondary 描边；圆角 8–10px，不用胶囊 ---- */
+.hud[data-theme='dark'] sl-button::part(base) {
+  border-radius: var(--bu-r-lg);
+  font-weight: 500;
+  box-shadow: var(--bu-shadow-xs);
+  transition: background-color 0.15s, border-color 0.15s, filter 0.15s;
+}
+.hud[data-theme='dark'] sl-button[variant='primary']::part(base) {
+  background: var(--bu-primary);
+  border: 0;
+  color: #fff;
+  box-shadow: var(--bu-shadow-xs), inset 0 1px 0 rgb(255 255 255 / 0.18);
+}
+.hud[data-theme='dark'] sl-button[variant='primary']::part(base):hover { background: var(--bu-primary-hover); }
+.hud[data-theme='dark'] sl-button[variant='primary']::part(base):active { background: var(--bu-primary-active); }
+.hud[data-theme='dark'] sl-button[variant='default']::part(base),
+.hud[data-theme='dark'] sl-button:not([variant])::part(base) {
+  background: var(--bu-n800);
+  border: 1px solid var(--bu-n700);
+  color: var(--bu-n50);
+}
+.hud[data-theme='dark'] sl-button[variant='default']::part(base):hover,
+.hud[data-theme='dark'] sl-button:not([variant])::part(base):hover {
+  background: color-mix(in srgb, var(--bu-n700) 60%, var(--bu-n800));
+  border-color: var(--bu-n600);
+}
+
+/* ---- 图标按钮 IconButton：工具栏 / 面板头部 ---- */
+.hud[data-theme='dark'] .tools {
+  gap: 0.375rem;
+  padding: 0.375rem;
+}
+.hud[data-theme='dark'] .tools sl-icon-button::part(base) {
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  font-size: 1.125rem;
+  border-radius: var(--bu-r-2lg);
+  background: var(--bu-n800);
+  border: 1px solid var(--bu-n700);
+  box-shadow: var(--bu-shadow-xs);
+  color: var(--bu-n50);
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+.hud[data-theme='dark'] .tools sl-icon-button::part(base):hover {
+  background: color-mix(in srgb, var(--bu-n700) 60%, var(--bu-n800));
+  border-color: var(--bu-n600);
+  color: #fff;
+}
+.hud[data-theme='dark'] .tools sl-icon-button.is-active::part(base),
+.hud[data-theme='dark'].layers-open .tools [data-act='layers']::part(base),
+.layers-open .hud[data-theme='dark'] .tools [data-act='layers']::part(base) {
+  background: var(--bu-primary);
+  border-color: transparent;
+  color: #fff;
+}
+.hud[data-theme='dark'] .tools__sep { background: var(--bu-n700); }
+.hud[data-theme='dark'] .north {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--bu-r-2lg);
+  background: var(--bu-n800);
+  border: 1px solid var(--bu-n700);
+  box-shadow: var(--bu-shadow-xs);
+}
+.hud[data-theme='dark'] .card__head sl-icon-button::part(base),
+.hud[data-theme='dark'] .stats-head-r sl-icon-button::part(base) {
+  border-radius: var(--bu-r-sm);
+  color: var(--bu-n400);
+}
+.hud[data-theme='dark'] .card__head sl-icon-button::part(base):hover,
+.hud[data-theme='dark'] .stats-head-r sl-icon-button::part(base):hover {
+  background: var(--bu-n800);
+  color: #fff;
+}
+
+/* ---- 分段控件 SegmentedControl：顶部模式切换 / 24h·7天 ---- */
+.hud[data-theme='dark'] .modes,
+.hud[data-theme='dark'] .seg {
+  background: var(--bu-n925);
+  border: 1px solid var(--bu-n800);
+  border-radius: var(--bu-r-2lg);
+  padding: 4px;
+  gap: 2px;
+  box-shadow: none;
+}
+.hud[data-theme='dark'] .modes sl-radio-button::part(button),
+.hud[data-theme='dark'] .seg sl-radio-button::part(button) {
+  border-radius: var(--bu-r-md);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: rgba(255, 255, 255, 0.78);
+  font-weight: 400;
+}
+.hud[data-theme='dark'] .modes sl-radio-button::part(button):hover,
+.hud[data-theme='dark'] .seg sl-radio-button::part(button):hover { color: #fff; background: transparent; }
+.hud[data-theme='dark'] .modes sl-radio-button[checked]::part(button),
+.hud[data-theme='dark'] .seg sl-radio-button[checked]::part(button) {
+  background: var(--bu-n800);
+  color: var(--bu-n50);
+  font-weight: 500;
+  box-shadow: var(--bu-shadow-2xs), inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+.hud[data-theme='dark'] .modes sl-radio-button[checked] sl-icon { color: var(--bu-blue-400); }
+
+/* ---- 标签 Chip：事件标签 / KPI 状态 / 楼层标签 —— status 色对（/950 60% 底 + /500 字）---- */
+.hud[data-theme='dark'] .ev__tag,
+.hud[data-theme='dark'] .kst {
+  border-radius: var(--bu-r-md);
+  padding: 0.125rem 0.375rem;
+  line-height: 1.125rem;
+  font-weight: 500;
+}
+.hud[data-theme='dark'] .ev--crit .ev__tag,
+.hud[data-theme='dark'] .kst--crit { color: #ff637e; background: color-mix(in srgb, #4d0218 75%, transparent); }
+.hud[data-theme='dark'] .ev--warn .ev__tag,
+.hud[data-theme='dark'] .kst--warn { color: #fdc700; background: color-mix(in srgb, #432004 75%, transparent); }
+.hud[data-theme='dark'] .ev--tamper .ev__tag { color: #dab2ff; background: color-mix(in srgb, #59168b 55%, transparent); }
+.hud[data-theme='dark'] .kst--ok { color: #9ae600; background: color-mix(in srgb, #192e03 75%, transparent); }
+.hud[data-theme='dark'] .ev--done .ev__tag { color: var(--bu-n300); background: var(--bu-n800); }
+
+/* ---- 计数 Counter：待处置数 ---- */
+.hud[data-theme='dark'] [data-ref='evPending'] b {
+  display: inline-block;
+  min-width: 1.125rem;
+  padding: 1px 4px;
+  margin-right: 0.25rem;
+  border-radius: var(--bu-r-sm);
+  background: var(--bu-blue-400);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: center;
+  line-height: 1rem;
+}
+
+/* ---- 状态点 StatusDot：6px 实心点 + 12px 光晕 ---- */
+.hud[data-theme='dark'] .live__dot {
+  box-shadow: 0 0 0 3px color-mix(in srgb, #016630 45%, transparent);
+}
+
+/* ---- 筛选芯片（图例 / 图层）：BoardUI Chip neutral + 选中 ghost ---- */
+.hud[data-theme='dark'] .chip {
+  border-radius: var(--bu-r-md);
+  background: var(--bu-n800);
+  border: 1px solid var(--bu-n700);
+  color: var(--bu-n50);
+}
+.hud[data-theme='dark'] .chip:hover { border-color: var(--bu-n600); }
+.hud[data-theme='dark'] .chip.is-on {
+  background: color-mix(in srgb, #1c398e 70%, transparent);
+  border-color: var(--bu-blue-600);
+  color: var(--bu-blue-300);
+}
+.hud[data-theme='dark'] .floor-tag {
+  border-radius: var(--bu-r-lg);
+  background: rgba(23, 23, 23, 0.88);
+  border: 1px solid var(--bu-n700);
+  color: var(--bu-n50);
+  box-shadow: var(--bu-shadow-dropdown);
+}
+
+/* ---- 提示框 Tooltip ---- */
+.hud[data-theme='dark'] sl-tooltip,
+sl-tooltip {
+  --sl-tooltip-background-color: var(--bu-n800, #262626);
+  --sl-tooltip-color: #fafafa;
+  --sl-tooltip-border-radius: 8px;
+  --sl-tooltip-font-size: 0.75rem;
+  --sl-tooltip-font-weight: 500;
+  --sl-tooltip-padding: 0.375rem 0.625rem;
+  --sl-tooltip-arrow-size: 6px;
+}
+sl-tooltip::part(body) {
+  border: 1px solid #404040;
+  box-shadow: 0 1px 1px 0 rgb(0 0 0 / 0.14), 0 4px 4px 0 rgb(0 0 0 / 0.1);
+}
+
+/* ---- 表格 Table：KPI ---- */
+.hud[data-theme='dark'] .kpi th {
+  background: var(--bu-n925);
+  color: rgba(255, 255, 255, 0.72);
+  font-weight: 500;
+}
+.hud[data-theme='dark'] .kpi td { border-bottom: 1px solid var(--bu-n800); }
+.hud[data-theme='dark'] .kpi td.up { color: #05df72; }
+.hud[data-theme='dark'] .kpi td.down { color: #ff637e; }
+
+/* ---- 开关 Switch：选中蓝色渐变滑块 ---- */
+.hud[data-theme='dark'] sl-switch {
+  --width: 2rem;
+  --height: 1.125rem;
+  --thumb-size: 0.875rem;
+}
+.hud[data-theme='dark'] sl-switch::part(control) {
+  background: var(--bu-n800);
+  border: 1px solid var(--bu-n700);
+}
+.hud[data-theme='dark'] sl-switch[checked]::part(control) {
+  background: linear-gradient(180deg, var(--bu-blue-500), var(--bu-blue-600));
+  border-color: transparent;
+}
+.hud[data-theme='dark'] sl-switch::part(thumb) {
+  background: #fff;
+  border: 0;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+}
+
+/* ---- 滑块 Slider ---- */
+.hud[data-theme='dark'] sl-range {
+  --track-color-active: var(--bu-blue-500);
+  --track-color-inactive: var(--bu-n700);
+  --thumb-size: 0.875rem;
+}
+.hud[data-theme='dark'] sl-range::part(input) { color: #fff; }
+
+/* ---- 头像 Avatar ---- */
+.hud[data-theme='dark'] .account sl-avatar {
+  --size: 2.25rem;
+}
+.hud[data-theme='dark'] .account sl-avatar::part(base) {
+  background: var(--bu-primary);
+  border-radius: var(--bu-r-2lg);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* ---- 分段进度 / 进度色、强调色统一 BoardUI 蓝 ---- */
+.hud[data-theme='dark'] .segbar i.on { background: var(--bu-blue-400); }
+.hud[data-theme='dark'] .t-bar.is-cur .t-norm { fill: var(--bu-blue-400); }
+.hud[data-theme='dark'] .trend-axis span.is-cur { color: var(--bu-blue-300); }
+.hud[data-theme='dark'] .lgf { border-radius: var(--bu-r-md); }
+.hud[data-theme='dark'] .lgf:hover { background: var(--bu-n800); }
+.hud[data-theme='dark'] .lgf.is-on.lgf--cluster,
+.hud[data-theme='dark'] .lgf--cluster.is-on {
+  background: color-mix(in srgb, #1c398e 70%, transparent);
+  color: var(--bu-blue-300);
+  box-shadow: inset 0 0 0 1px var(--bu-blue-600);
+}
+.hud[data-theme='dark'] .dn-track { stroke: var(--bu-n800); }
+.hud[data-theme='dark'] .dn-num { fill: #fff; }
+.hud[data-theme='dark'] .segbar i:not(.on) { background: var(--bu-n800); }
