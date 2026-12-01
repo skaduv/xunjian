@@ -2941,3 +2941,19 @@ sl-tooltip::part(body) {
 .hud[data-theme='dark'] .dn-track { stroke: var(--bu-n800); }
 .hud[data-theme='dark'] .dn-num { fill: #fff; }
 .hud[data-theme='dark'] .segbar i:not(.on) { background: var(--bu-n800); }
+
+/* ---- 面板更通透（2026-12-01）：底色降到 ~65%，内部块半透明；白字加极轻投影保对比 ---- */
+.hud[data-theme='dark'] {
+  --g-bg: linear-gradient(180deg, rgba(23, 23, 23, 0.68) 0%, rgba(18, 18, 18, 0.62) 100%);
+  --g-filter: blur(1.5rem) saturate(1.15) brightness(0.75);
+  --g-edge: rgba(255, 255, 255, 0.1);
+  --g-tile: rgba(38, 38, 38, 0.55);
+  --g-tile-flat: rgba(38, 38, 38, 0.55);
+  --g-tile-hover: rgba(64, 64, 64, 0.6);
+  --g-well: rgba(18, 18, 18, 0.5);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+.hud[data-theme='dark'] .modes,
+.hud[data-theme='dark'] .seg,
+.hud[data-theme='dark'] .kpi th { background: rgba(18, 18, 18, 0.5); }
+.hud[data-theme='dark'] .floor-tag { background: rgba(23, 23, 23, 0.68); }
