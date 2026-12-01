@@ -86,6 +86,7 @@ function bootstrap() {
     terrain.setDuskFactor(duskFactor, nightFactor);
     roadsAndParking.setDuskFactor(duskFactor, nightFactor);
     vehicleTraffic.setNightFactor(duskFactor);
+    surveillance.setNightDim(Math.max(nightFactor, duskFactor * 0.5));
   });
 
   // 7. 暴露统一外部控制接口 window.CampusTwin

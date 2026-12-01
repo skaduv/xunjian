@@ -508,11 +508,30 @@ export function createSurveillanceCamera(rawSpec, opts = {}) {
     footprintLineGeo.computeBoundingSphere();
   }
 
+  // 点位可见性由多方共同决定：用户图层开关 / 屏幕聚合 / 图例筛选
+  const vis = { user: true, cluster: false, filter: false };
+  let dim = 0; // 夜间常规点位压暗系数 0..1
+  const pinGrey = new THREE.Color();
+  function applyMarkerVisibility() {
+    markerGroup.visible = vis.user && !vis.cluster && !vis.filter;
+  }
+  const isQuiet = () => !selected && (state === 'online' || state === 'offline' || state === 'muted');
+
+  function applyDim() {
+    // 告警与选中点位保持全亮；常规点位夜间降亮、降不透明度，避免喧宾夺主
+    const d = isQuiet() ? dim : 0;
+    pinGrey.setRGB(1 - 0.5 * d, 1 - 0.48 * d, 1 - 0.44 * d);
+    pinMat.color.copy(pinGrey);
+    pinMat.opacity = 1 - 0.42 * d;
+    leaderMat.opacity = 0.85 * (1 - 0.7 * d);
+  }
+
   function applyVisuals() {
     const style = CAMERA_STATE_STYLES[state];
     pinMat.map = assets.getPinTexture(state, selected);
     pinMat.needsUpdate = true;
-    const k = selected ? 1.3 : 1;
+    // 层级：选中 1.3 > 告警 1.12 > 常规 0.86（常规点位缩小、不发光）
+    const k = selected ? 1.3 : style.pulse ? 1.12 : 0.86;
     pin.scale.set(PIN_SIZE * 0.8 * k, PIN_SIZE * k, 1);
     const lineColor = selected && state === 'online' ? '#2b59c3' : style.color;
     leaderMat.color.set(lineColor);
@@ -524,6 +543,7 @@ export function createSurveillanceCamera(rawSpec, opts = {}) {
     footprintMat.color.set(style.fov);
     footprintMat.opacity = selected ? 0.26 : 0.14;
     footprintLine.material.color.set(style.fov);
+    applyDim();
   }
 
   applyVisuals();
@@ -555,7 +575,25 @@ export function createSurveillanceCamera(rawSpec, opts = {}) {
       fovGroup.visible = Boolean(flag);
     },
     setMarkerVisible(flag) {
-      markerGroup.visible = Boolean(flag);
+      vis.user = Boolean(flag);
+      applyMarkerVisibility();
+    },
+    /** 屏幕聚合时隐藏单个图钉（由聚合气泡代替） */
+    setClustered(flag) {
+      vis.cluster = Boolean(flag);
+      applyMarkerVisibility();
+    },
+    /** 图例筛选隐藏 */
+    setFiltered(flag) {
+      vis.filter = Boolean(flag);
+      applyMarkerVisibility();
+    },
+    isMarkerShown: () => vis.user && !vis.filter,
+    setNightDim(f) {
+      const v = Math.max(0, Math.min(1, f));
+      if (Math.abs(v - dim) < 0.005) return;
+      dim = v;
+      applyDim();
     },
     /** 爆炸分层时整体随所属楼层平移 */
     setFloorOffset(dy) {
