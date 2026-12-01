@@ -275,6 +275,27 @@ export function createCampusTwinAPI({
       return surveillance.setMarkersVisible(flag);
     },
 
+    /** 图例交互筛选：传入需要隐藏的状态数组，如 ['online', 'offline'] */
+    setMarkerStateFilter(hiddenStates) {
+      studio.wake(300);
+      surveillance.setStateFilter(hiddenStates);
+      emit('markerFilter', surveillance.getStateFilter());
+      return surveillance.getStateFilter();
+    },
+
+    getMarkerStateFilter() {
+      return surveillance.getStateFilter();
+    },
+
+    /** 屏幕聚合：被聚合的点位隐藏 3D 图钉（HUD 绘制聚合气泡） */
+    setClusteredMarkers(ids) {
+      surveillance.setClustered(ids);
+    },
+
+    isMarkerShown(id) {
+      return surveillance.isMarkerShown(id);
+    },
+
     startDroneOrbit(options = {}) {
       studio.startOrbit(options);
       return true;

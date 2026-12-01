@@ -8,7 +8,7 @@
  *
  * 面板只通过 window.CampusTwin API 驱动三维场景，不直接触碰 three.js 对象。
  */
-import '@fontsource-variable/inter';
+import '@fontsource-variable/dm-sans';
 import '@shoelace-style/shoelace/dist/themes/light.css';
 import '@shoelace-style/shoelace/dist/components/button/button.js';
 import '@shoelace-style/shoelace/dist/components/icon-button/icon-button.js';
@@ -19,7 +19,6 @@ import '@shoelace-style/shoelace/dist/components/radio-button/radio-button.js';
 import '@shoelace-style/shoelace/dist/components/range/range.js';
 import '@shoelace-style/shoelace/dist/components/badge/badge.js';
 import '@shoelace-style/shoelace/dist/components/tooltip/tooltip.js';
-import '@shoelace-style/shoelace/dist/components/progress-ring/progress-ring.js';
 import '@shoelace-style/shoelace/dist/components/input/input.js';
 import '@shoelace-style/shoelace/dist/components/avatar/avatar.js';
 import './hud.css';
@@ -53,10 +52,50 @@ const MODES = [
 ];
 
 // ---- 演示数据（接入业务后由后端替换）----
+// 告警趋势：values 为总数，crit 为其中紧急告警数
 const DEMO_TREND = {
-  '24h': { labels: ['0时', '4时', '8时', '12时', '16时', '20时'], values: [1, 0, 4, 3, 6, 2], total: 16, delta: -12 },
-  '7d': { labels: ['一', '二', '三', '四', '五', '六', '日'], values: [6, 4, 9, 5, 12, 3, 7], total: 46, delta: 8 },
+  '24h': {
+    unit: '时',
+    labels: Array.from({ length: 24 }, (_, i) => `${i}时`),
+    tick: (i) => (i % 6 === 0 ? `${String(i).padStart(2, '0')}:00` : ''),
+    values: [0, 0, 1, 0, 0, 0, 1, 2, 3, 1, 2, 1, 0, 1, 2, 3, 2, 1, 1, 0, 1, 0, 0, 0],
+    crit: [0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+    delta: -12,
+    current: new Date().getHours(),
+  },
+  '7d': {
+    unit: '',
+    labels: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'],
+    tick: (i) => ['一', '二', '三', '四', '五', '六', '日'][i],
+    values: [6, 4, 9, 5, 12, 3, 7],
+    crit: [1, 0, 2, 1, 4, 0, 1],
+    delta: 8,
+    current: (new Date().getDay() + 6) % 7,
+  },
 };
+// 运营统计（演示）：接入业务后由后端替换
+const DEMO_PATROL = { done: 30, total: 48, eta: '16:40' };
+const DEMO_KPI = [
+  { k: '告警处置率', v: '96.2%', d: 2.1, s: '良好', tone: 'ok' },
+  { k: '平均响应时长', v: '3.8 min', d: -12.4, s: '达标', tone: 'ok', lowerBetter: true },
+  { k: 'AI 识别事件', v: '1,284', d: 8.2, s: '正常', tone: 'ok' },
+  { k: '门禁通行', v: '3,912', d: 5.4, s: '偏高', tone: 'warn' },
+];
+
+// 点位状态分组：图例、计数、统计图共用同一口径，保证处处一致
+const STATE_GROUPS = [
+  { key: 'online', label: '在线', states: ['online'], sw: 'pin', color: '#3a3530' },
+  { key: 'crit', label: '紧急', states: ['alarm_critical'], sw: 'crit', color: '#e11d48' },
+  { key: 'order', label: '工单', states: ['alarm_order'], sw: 'warn', color: '#eab308' },
+  { key: 'tamper', label: '遮挡', states: ['tamper'], sw: 'tamper', color: '#8b5cf6' },
+  { key: 'off', label: '离线', states: ['offline', 'muted'], sw: 'off', color: '#94a3b8' },
+];
+function groupCounts(cams) {
+  const c = { total: cams.length };
+  for (const g of STATE_GROUPS) c[g.key] = cams.filter((x) => g.states.includes(x.state)).length;
+  c.alarm = c.crit + c.order + c.tamper;
+  return c;
+}
 const DEMO_EVENTS = [
   { cam: 'CAM-15', title: '湖滨步道人员越界', level: 'crit', mins: 2 },
   { cam: 'CAM-13', title: '北大门车辆违停 3 分钟', level: 'warn', mins: 9 },
@@ -87,32 +126,93 @@ function headingText(h) {
 
 /* ---------------- SVG 小组件 ---------------- */
 
-function trendSvg(values) {
-  const w = 300;
-  const h = 92;
-  const max = Math.max(...values, 1);
-  const n = values.length;
-  const slot = w / n;
-  const bw = Math.min(22, slot * 0.46);
-  const peak = values.indexOf(max);
-  const bars = values
+function niceMax(v) {
+  if (v <= 4) return 4;
+  if (v <= 20) return Math.ceil(v / 2) * 2;
+  const step = Math.pow(10, Math.floor(Math.log10(v))) / 2;
+  return Math.ceil(v / step) * step;
+}
+
+/** 告警趋势：堆叠柱（一般 / 紧急）+ 网格与刻度 + 均值线 + 峰值气泡 + 当前时段高亮 */
+function trendSvg(d) {
+  const W = 300;
+  const H = 104;
+  const L = 20; // 左侧刻度
+  const T = 16; // 顶部留给峰值气泡
+  const B = 2;
+  const ph = H - T - B;
+  const n = d.values.length;
+  const max = niceMax(Math.max(...d.values, 1));
+  const slot = (W - L) / n;
+  const bw = Math.max(3, Math.min(14, slot * (n > 12 ? 0.56 : 0.42)));
+  const y = (v) => T + ph - (v / max) * ph;
+  const avg = d.values.reduce((a, b) => a + b, 0) / n;
+  const peak = d.values.indexOf(Math.max(...d.values));
+
+  const grid = [0, max / 2, max]
+    .map(
+      (t) => `<line x1="${L}" x2="${W}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}" class="t-grid ${t === 0 ? 't-grid--base' : ''}"/>
+        <text x="${L - 5}" y="${(y(t) + 3.5).toFixed(1)}" class="t-ytick">${t}</text>`
+    )
+    .join('');
+
+  const bars = d.values
     .map((v, i) => {
-      const bh = Math.max(4, (v / max) * (h - 18));
-      const x = i * slot + (slot - bw) / 2;
-      const y = h - bh;
-      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="${(bw / 2.6).toFixed(1)}" class="bar ${i === peak ? 'bar--peak' : ''}"/>
-        ${i === peak ? `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 6).toFixed(1)}" class="bar__val">${v}</text>` : ''}`;
+      const c = d.crit[i] || 0;
+      const x = L + i * slot + (slot - bw) / 2;
+      const r = Math.min(bw / 2, 3);
+      const hTot = Math.max(v ? 2 : 0, (v / max) * ph);
+      const hCrit = v ? (c / v) * hTot : 0;
+      const yTop = T + ph - hTot;
+      const cur = i === d.current ? ' is-cur' : '';
+      return `<g class="t-bar${cur}" data-i="${i}">
+          <rect x="${(L + i * slot).toFixed(1)}" y="${T}" width="${slot.toFixed(1)}" height="${ph}" class="t-hit"/>
+          ${v ? `<rect x="${x.toFixed(1)}" y="${yTop.toFixed(1)}" width="${bw.toFixed(1)}" height="${hTot.toFixed(1)}" rx="${r}" class="t-norm"/>` : `<rect x="${x.toFixed(1)}" y="${(T + ph - 1.5).toFixed(1)}" width="${bw.toFixed(1)}" height="1.5" class="t-zero"/>`}
+          ${hCrit > 0 ? `<rect x="${x.toFixed(1)}" y="${(T + ph - hCrit).toFixed(1)}" width="${bw.toFixed(1)}" height="${hCrit.toFixed(1)}" rx="${Math.min(r, hCrit / 2).toFixed(1)}" class="t-crit"/>` : ''}
+        </g>`;
     })
     .join('');
-  return `<svg viewBox="0 0 ${w} ${h}" class="trend-svg" preserveAspectRatio="none">
-      <defs>
-        <linearGradient id="barPeak" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stop-color="#ffb48f"/><stop offset="1" stop-color="#e8461e"/>
-        </linearGradient>
-      </defs>
-      <line x1="0" x2="${w}" y1="${h - 0.5}" y2="${h - 0.5}" class="trend-base"/>
-      ${bars}
+
+  const px = L + peak * slot + slot / 2;
+  const pv = d.values[peak];
+  const pill = `<g class="t-peak">
+      <rect x="${(px - 13).toFixed(1)}" y="${(y(pv) - 15).toFixed(1)}" width="26" height="12" rx="6"/>
+      <text x="${px.toFixed(1)}" y="${(y(pv) - 6.5).toFixed(1)}">${pv}</text>
+    </g>`;
+  const ay = y(avg);
+  const avgLine = `<line x1="${L}" x2="${W}" y1="${ay.toFixed(1)}" y2="${ay.toFixed(1)}" class="t-avg"/>
+    <text x="${W}" y="${(ay - 3).toFixed(1)}" class="t-avg__txt">均 ${avg.toFixed(1)}</text>`;
+
+  return `<svg viewBox="0 0 ${W} ${H}" class="trend-svg">${grid}${bars}${avgLine}${pill}</svg>`;
+}
+
+/** 设备状态环形图 */
+function donutSvg(counts) {
+  const R = 40;
+  const C = 2 * Math.PI * R;
+  const total = counts.total || 1;
+  const gap = counts.total && STATE_GROUPS.filter((g) => counts[g.key]).length > 1 ? 2.2 : 0;
+  let off = 0;
+  const segs = STATE_GROUPS.filter((g) => counts[g.key])
+    .map((g) => {
+      const len = (counts[g.key] / total) * C;
+      const seg = `<circle cx="50" cy="50" r="${R}" class="dn-seg dn-seg--${g.key}" stroke-dasharray="${Math.max(0.01, len - gap).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}"/>`;
+      off += len;
+      return seg;
+    })
+    .join('');
+  return `<svg viewBox="0 0 100 100" class="donut-svg">
+      <circle cx="50" cy="50" r="${R}" class="dn-track"/>
+      <g transform="rotate(-90 50 50)">${segs}</g>
+      <text x="50" y="49" class="dn-num">${counts.total}</text>
+      <text x="50" y="63" class="dn-sub">路设备</text>
     </svg>`;
+}
+
+/** 分段进度条 */
+function segBar(done, total, segments = 40) {
+  const on = Math.round((done / Math.max(1, total)) * segments);
+  return Array.from({ length: segments }, (_, i) => `<i class="${i < on ? 'on' : ''}"></i>`).join('');
 }
 
 function compassSvg() {
@@ -198,85 +298,87 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
         </div>
       </div>
 
-      <!-- ============ 左列：态势 ============ -->
+      <!-- ============ 左列：状态 → 事件 → 趋势 ============ -->
       <aside class="col-left">
-        <section class="card glass">
+        <section class="card glass status-card" data-ref="statusCard">
           <header class="card__head">
-            <span class="eyebrow">安防态势</span>
+            <span class="eyebrow">园区安防</span>
             <span class="live"><span class="live__dot"></span>实时</span>
           </header>
-          <div class="hero-kpi">
-            <div>
-              <div class="hero-kpi__num"><span data-ref="kOnlineRate">100</span><small>%</small></div>
-              <div class="hero-kpi__label">设备在线率 · <span data-ref="kTotal">16</span> 路摄像头</div>
+          <div class="status-line">
+            <span class="status-icon" data-ref="statusIcon"><sl-icon name="shield-check"></sl-icon></span>
+            <div class="status-text">
+              <div class="status-title" data-ref="statusTitle">园区运行正常</div>
+              <div class="status-sub"><span data-ref="kTotal">16</span> 路摄像头 · 在线率 <b data-ref="kOnlineRate">100</b>% · NVR 3/3</div>
             </div>
-            <sl-progress-ring data-ref="ring" value="100"></sl-progress-ring>
           </div>
           <div class="tiles">
             <div class="tile"><span class="tile__k"><i class="sw sw--ok"></i>在线</span><b data-ref="kOnline">0</b></div>
-            <div class="tile"><span class="tile__k"><i class="sw sw--crit"></i>告警</span><b data-ref="kAlarm">0</b></div>
+            <div class="tile tile--alarm" data-ref="tileAlarm"><span class="tile__k"><i class="sw sw--crit"></i>告警</span><b data-ref="kAlarm">0</b></div>
             <div class="tile"><span class="tile__k"><i class="sw sw--off"></i>离线</span><b data-ref="kOff">0</b></div>
-            <div class="tile"><span class="tile__k"><i class="sw sw--acc"></i>NVR</span><b>3<small>/3</small></b></div>
           </div>
-        </section>
-
-        <section class="card glass">
-          <header class="card__head">
-            <span class="eyebrow">告警趋势</span>
-            <sl-radio-group size="small" value="7d" data-ref="trendRange" class="seg">
-              <sl-radio-button value="24h">24h</sl-radio-button>
-              <sl-radio-button value="7d">7 天</sl-radio-button>
-            </sl-radio-group>
-          </header>
-          <div class="trend-head">
-            <span class="trend-total" data-ref="tTotal">0</span>
-            <span class="delta" data-ref="tDelta"></span>
-          </div>
-          <div class="trend" data-ref="trend"></div>
-          <div class="trend-axis" data-ref="trendAxis"></div>
         </section>
 
         <section class="card glass card--grow">
           <header class="card__head">
             <span class="eyebrow">实时事件</span>
-            <span class="muted small">AI 识别 · 演示</span>
+            <span class="ev-pending" data-ref="evPending"></span>
           </header>
           <ul class="events" data-ref="events"></ul>
+        </section>
+
+        <section class="card glass trend-card">
+          <header class="card__head">
+            <div class="trend-head">
+              <span class="eyebrow">告警趋势</span>
+              <span class="trend-total" data-ref="tTotal">0</span>
+              <span class="delta" data-ref="tDelta"></span>
+            </div>
+            <sl-radio-group size="small" value="7d" data-ref="trendRange" class="seg">
+              <sl-radio-button value="24h">24h</sl-radio-button>
+              <sl-radio-button value="7d">7 天</sl-radio-button>
+            </sl-radio-group>
+          </header>
+          <div class="trend" data-ref="trend"></div>
+          <div class="trend-axis" data-ref="trendAxis"></div>
+          <div class="trend-legend" data-ref="tLegend"></div>
         </section>
       </aside>
 
       <!-- ============ 右列：上下文面板 ============ -->
       <aside class="col-right">
-        <!-- 总览 -->
-        <section class="card glass panel" data-panel="overview">
-          <header class="card__head"><span class="eyebrow">图层</span></header>
-          <div class="layers">
-            <label class="layer">
-              <span class="layer__icon layer__icon--cyan"><sl-icon name="pin-map"></sl-icon></span>
-              <span class="layer__text"><b>摄像头点位</b><small>16 路设备定位钉</small></span>
-              <sl-switch size="small" checked data-ref="tgMarkers"></sl-switch>
-            </label>
-            <label class="layer">
-              <span class="layer__icon layer__icon--violet"><sl-icon name="cone-striped"></sl-icon></span>
-              <span class="layer__text"><b>全部视锥</b><small>视场范围与地面覆盖区</small></span>
-              <sl-switch size="small" data-ref="tgFov"></sl-switch>
-            </label>
-            <label class="layer">
-              <span class="layer__icon layer__icon--amber"><sl-icon name="bounding-box"></sl-icon></span>
-              <span class="layer__text"><b>安全防区</b><small>危化 · 消防 · 临水 · 禁区</small></span>
-              <sl-switch size="small" data-ref="tgZones"></sl-switch>
-            </label>
+        <!-- 总览：运行统计 -->
+        <section class="card glass panel stats" data-panel="overview">
+          <header class="card__head">
+            <span class="eyebrow">运行统计</span>
+            <span class="stats-head-r">
+              <span class="muted small">今日 00:00 起</span>
+              <sl-icon-button name="dash-lg" label="收起" class="panel-min" data-ref="statsMin"></sl-icon-button>
+            </span>
+          </header>
+
+          <div class="st-block">
+            <div class="st-title">设备状态分布</div>
+            <div class="donut-row">
+              <div class="donut" data-ref="donut"></div>
+              <ul class="dn-legend" data-ref="dnLegend"></ul>
+            </div>
           </div>
-          <div class="divider"></div>
-          <header class="card__head"><span class="eyebrow">状态图例</span></header>
-          <div class="legend">
-            <span><i class="sw sw--pin"></i>在线</span>
-            <span><i class="sw sw--crit"></i>紧急告警</span>
-            <span><i class="sw sw--warn"></i>工单告警</span>
-            <span><i class="sw sw--tamper"></i>遮挡篡改</span>
-            <span><i class="sw sw--off"></i>离线</span>
+
+          <div class="st-block">
+            <div class="st-title">今日巡检完成率<span class="muted small" data-ref="patrolMeta"></span></div>
+            <div class="goal"><b data-ref="patrolPct">0</b><small>%</small></div>
+            <div class="segbar" data-ref="patrolBar"></div>
+            <div class="st-hint" data-ref="patrolHint"></div>
           </div>
-          <div class="hint"><sl-icon name="crosshair"></sl-icon>点击场景中的定位钉查看实时画面</div>
+
+          <div class="st-block st-block--table">
+            <div class="st-title">核心指标</div>
+            <table class="kpi">
+              <thead><tr><th>指标</th><th>当前</th><th>环比</th><th>状态</th></tr></thead>
+              <tbody data-ref="kpiBody"></tbody>
+            </table>
+          </div>
         </section>
 
         <!-- 监控 -->
@@ -381,22 +483,55 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
 
       <!-- ============ 地图工具 ============ -->
       <nav class="tools glass">
+        <sl-tooltip content="复位视角（指北）" placement="left"><button class="north" data-act="reset" aria-label="复位视角"><svg viewBox="0 0 24 24" data-ref="northNeedle"><path d="M12 3l4 9h-8z" class="n-n"/><path d="M12 21l-4-9h8z" class="n-s"/></svg></button></sl-tooltip>
+        <i class="tools__sep"></i>
         <sl-tooltip content="放大" placement="left"><sl-icon-button name="plus-lg" label="放大" data-act="zoomIn"></sl-icon-button></sl-tooltip>
         <sl-tooltip content="缩小" placement="left"><sl-icon-button name="dash-lg" label="缩小" data-act="zoomOut"></sl-icon-button></sl-tooltip>
         <i class="tools__sep"></i>
-        <sl-tooltip content="复位视角" placement="left"><sl-icon-button name="compass" label="复位视角" data-act="reset"></sl-icon-button></sl-tooltip>
-        <sl-tooltip content="昼 / 夜" placement="left"><sl-icon-button name="moon-stars" label="昼夜" data-act="daynight"></sl-icon-button></sl-tooltip>
+        <sl-tooltip content="图层" placement="left"><sl-icon-button name="layers" label="图层" data-act="layers" data-ref="layersBtn"></sl-icon-button></sl-tooltip>
+        <sl-tooltip content="运行统计" placement="left"><sl-icon-button name="bar-chart-line" label="运行统计" data-act="stats" data-ref="statsBtn"></sl-icon-button></sl-tooltip>
+        <sl-tooltip content="昼 / 夜（N）" placement="left"><sl-icon-button name="moon-stars" label="昼夜" data-act="daynight"></sl-icon-button></sl-tooltip>
+        <sl-tooltip content="专注场景（H）" placement="left"><sl-icon-button name="eye" label="专注场景" data-act="focus"></sl-icon-button></sl-tooltip>
         <sl-tooltip content="全屏" placement="left"><sl-icon-button name="arrows-fullscreen" label="全屏" data-act="fullscreen"></sl-icon-button></sl-tooltip>
       </nav>
 
-      <!-- ============ 状态栏 ============ -->
-      <footer class="statusbar glass">
-        <span class="sb"><sl-icon name="compass"></sl-icon><span data-ref="sbHeading">北 0°</span></span>
-        <span class="sb"><sl-icon name="stack"></sl-icon><span data-ref="sbFloor">整楼</span></span>
-        <span class="sb"><sl-icon name="sun"></sl-icon><span data-ref="sbLight">白昼</span></span>
-        <span class="sb sb--orbit" data-ref="sbOrbit"><i class="live__dot"></i>巡航中</span>
-        <span class="sb sb--hint">左键旋转 · 右键平移 · 滚轮缩放</span>
+      <!-- 图层浮层 -->
+      <section class="layers-pop glass" data-ref="layersPop">
+        <header class="card__head"><span class="eyebrow">图层</span><sl-icon-button name="x-lg" label="关闭" data-ref="layersClose"></sl-icon-button></header>
+        <div class="layers">
+          <label class="layer">
+            <span class="layer__icon"><sl-icon name="pin-map"></sl-icon></span>
+            <span class="layer__text"><b>摄像头点位</b><small>16 路设备定位钉</small></span>
+            <sl-switch size="small" checked data-ref="tgMarkers"></sl-switch>
+          </label>
+          <label class="layer">
+            <span class="layer__icon"><sl-icon name="cone-striped"></sl-icon></span>
+            <span class="layer__text"><b>全部视锥</b><small>视场范围与地面覆盖区</small></span>
+            <sl-switch size="small" data-ref="tgFov"></sl-switch>
+          </label>
+          <label class="layer">
+            <span class="layer__icon"><sl-icon name="bounding-box"></sl-icon></span>
+            <span class="layer__text"><b>安全防区</b><small>危化 · 消防 · 临水 · 禁区</small></span>
+            <sl-switch size="small" data-ref="tgZones"></sl-switch>
+          </label>
+        </div>
+      </section>
+
+      <!-- ============ 底部：点位筛选（点击切换显示）============ -->
+      <footer class="legend-bar glass" data-ref="legend">
+        <span class="lg-title">点位</span>
+        ${STATE_GROUPS.map((g) => `<button class="lgf" data-g="${g.key}" aria-pressed="true" title="点击隐藏 / 显示${g.label}点位"><i class="sw sw--${g.sw}"></i>${g.label}<em data-c="${g.key}">0</em></button>`).join('')}
+        <span class="lg-sep"></span>
+        <button class="lgf lgf--cluster is-on" data-ref="clusterBtn" aria-pressed="true" title="相邻点位合并显示"><sl-icon name="bounding-box"></sl-icon>聚合</button>
+        <span class="lg-sep"></span>
+        <span class="lg lg--floor" data-ref="sbFloor">整楼</span>
+        <span class="lg lg--orbit"><i class="live__dot"></i>巡航中</span>
       </footer>
+
+      <div class="clusters" data-ref="clusters"></div>
+      <div class="cluster-pop glass" data-ref="clusterPop"></div>
+
+      <button class="focus-exit glass" data-act="focus" data-ref="focusExit"><sl-icon name="eye"></sl-icon>显示面板 · H</button>
 
       <div class="pin-label" data-ref="pinLabel"><div class="pl"><b></b><span></span></div></div>
       <div class="floor-tags" data-ref="floorTags"></div>
@@ -415,6 +550,7 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
     mode = MODES.some((m) => m.key === next) ? next : 'overview';
     hud.dataset.mode = mode;
     if (ref.modes.value !== mode) ref.modes.value = mode;
+    syncRightDock();
   }
   ref.modes.addEventListener('sl-change', () => setMode(ref.modes.value));
 
@@ -432,18 +568,29 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
   function renderAll() {
     const cams = api.listCameras();
     const selected = api.getSelectedCamera();
-    const online = cams.filter((c) => c.state === 'online').length;
-    const alarm = cams.filter((c) => ALARM_STATES.has(c.state)).length;
-    const off = cams.length - online - alarm;
-    const rate = cams.length ? Math.round(((online + alarm) / cams.length) * 100) : 0;
+    const gc = groupCounts(cams);
+    camCache = cams;
+    const online = gc.online;
+    const alarm = gc.alarm;
+    const off = gc.off;
+    const rate = cams.length ? Math.round(((cams.length - off) / cams.length) * 100) : 0;
 
     ref.kOnlineRate.textContent = rate;
-    ref.ring.value = rate;
+    const crit = gc.crit;
+    const level = crit ? 'crit' : alarm ? 'warn' : off ? 'off' : 'ok';
+    ref.statusCard.dataset.level = level;
+    ref.statusTitle.textContent = alarm ? `${alarm} 起告警待处置` : off ? `${off} 路设备离线` : '园区运行正常';
+    ref.statusIcon.innerHTML = `<sl-icon name="${alarm ? 'exclamation-triangle-fill' : 'shield-check'}"></sl-icon>`;
+    ref.tileAlarm.classList.toggle('is-hot', alarm > 0);
     ref.kTotal.textContent = cams.length;
     ref.kOnline.textContent = online;
     ref.kAlarm.textContent = alarm;
     ref.kOff.textContent = off;
     ref.bellDot.style.display = alarm ? '' : 'none';
+    ref.legend.querySelectorAll('em[data-c]').forEach((n) => {
+      n.textContent = gc[n.dataset.c];
+    });
+    renderStats(gc);
 
     const counts = {
       all: cams.length,
@@ -512,11 +659,23 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
   /* ---------------- 事件流 ---------------- */
   function renderEvents(cams) {
     const byId = new Map(cams.map((c) => [c.id, c]));
+    const demoByCam = new Map(DEMO_EVENTS.map((e) => [e.cam, e]));
+    const rank = { alarm_critical: 0, alarm_order: 1, tamper: 2 };
+    // 待处置 = 当前处于告警态的设备（与状态卡、图例计数同一口径）；其余为已处置历史
     const live = cams
       .filter((c) => ALARM_STATES.has(c.state))
-      .map((c) => ({ cam: c.id, title: `${STATE_META[c.state].label}告警 · 设备上报`, level: c.state === 'alarm_critical' ? 'crit' : 'warn', mins: 0 }))
-      .sort((a, b) => Number(b.level === 'crit') - Number(a.level === 'crit'));
-    const list = [...live, ...DEMO_EVENTS.filter((e) => !live.some((l) => l.cam === e.cam))].slice(0, 8);
+      .sort((a, b) => rank[a.state] - rank[b.state])
+      .map((c) => ({
+        cam: c.id,
+        title: demoByCam.get(c.id)?.title || `${STATE_META[c.state].label}告警 · 设备上报`,
+        level: c.state === 'alarm_critical' ? 'crit' : c.state === 'tamper' ? 'tamper' : 'warn',
+        tag: STATE_META[c.state].label,
+        mins: demoByCam.get(c.id)?.mins ?? 0,
+      }));
+    const history = DEMO_EVENTS.filter((e) => !live.some((l) => l.cam === e.cam)).map((e) => ({ ...e, level: 'done', tag: '已处置' }));
+    const list = [...live, ...history].slice(0, 8);
+    ref.evPending.innerHTML = live.length ? `<b>${live.length}</b> 待处置` : '<span class="muted">无待处置</span>';
+    ref.evPending.classList.toggle('is-hot', live.length > 0);
     ref.events.innerHTML = list
       .map(
         (e) => `<li class="ev ev--${e.level}" data-id="${e.cam}">
@@ -525,11 +684,34 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
             <b>${esc(e.title)}</b>
             <span>${e.cam} · ${esc(byId.get(e.cam)?.name?.slice(0, 12) || '')}</span>
           </span>
-          <time>${e.mins === 0 ? '刚刚' : e.mins < 60 ? `${e.mins} 分钟前` : `${Math.floor(e.mins / 60)} 小时前`}</time>
+          <span class="ev__side">
+            <em class="ev__tag">${e.tag}</em>
+            <time>${e.mins === 0 ? '刚刚' : e.mins < 60 ? `${e.mins} 分钟前` : `${Math.floor(e.mins / 60)} 小时前`}</time>
+          </span>
         </li>`
       )
       .join('');
   }
+
+  /* ---------------- 运行统计 ---------------- */
+  function renderStats(gc) {
+    ref.donut.innerHTML = donutSvg(gc);
+    ref.dnLegend.innerHTML = STATE_GROUPS.map((g) => {
+      const pct = gc.total ? Math.round((gc[g.key] / gc.total) * 100) : 0;
+      return `<li class="${gc[g.key] ? '' : 'is-zero'}"><i class="sw sw--${g.sw}"></i><span>${g.label}</span><b>${gc[g.key]}</b><em>${pct}%</em></li>`;
+    }).join('');
+    const p = DEMO_PATROL;
+    const pct = Math.round((p.done / p.total) * 100);
+    ref.patrolPct.textContent = pct;
+    ref.patrolMeta.textContent = `${p.done} / ${p.total} 点位`;
+    ref.patrolBar.innerHTML = segBar(p.done, p.total);
+    ref.patrolHint.textContent = `还剩 ${p.total - p.done} 个点位，预计 ${p.eta} 完成`;
+    ref.kpiBody.innerHTML = DEMO_KPI.map((k) => {
+      const good = k.lowerBetter ? k.d < 0 : k.d > 0;
+      return `<tr><td>${k.k}</td><td>${k.v}</td><td class="${good ? 'up' : 'down'}">${k.d > 0 ? '+' : ''}${k.d}%</td><td><span class="kst kst--${k.tone}">${k.s}</span></td></tr>`;
+    }).join('');
+  }
+
   ref.events.addEventListener('click', (e) => {
     const li = e.target.closest('.ev');
     if (li) api.selectCamera(li.dataset.id, { fly: true });
@@ -537,14 +719,35 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
 
   /* ---------------- 告警趋势 ---------------- */
   function renderTrend() {
-    const d = DEMO_TREND[ref.trendRange.value] || DEMO_TREND['7d'];
-    ref.trend.innerHTML = trendSvg(d.values);
-    ref.trendAxis.innerHTML = d.labels.map((l) => `<span>${l}</span>`).join('');
-    ref.tTotal.innerHTML = `${d.total}<small> 起</small>`;
+    const key = ref.trendRange.value in DEMO_TREND ? ref.trendRange.value : '7d';
+    const d = DEMO_TREND[key];
+    const total = d.values.reduce((x, y) => x + y, 0);
+    const crit = d.crit.reduce((x, y) => x + y, 0);
+    ref.trend.innerHTML = `${trendSvg(d)}<div class="t-tip" data-ref="tTip"></div>`;
+    ref.trendAxis.style.gridTemplateColumns = `repeat(${d.values.length}, 1fr)`;
+    ref.trendAxis.innerHTML = d.values.map((_, i) => `<span class="${i === d.current ? 'is-cur' : ''}">${d.tick(i)}</span>`).join('');
+    ref.tTotal.innerHTML = `${total}<small>起</small>`;
     ref.tDelta.className = `delta ${d.delta > 0 ? 'delta--up' : 'delta--down'}`;
-    ref.tDelta.textContent = `${d.delta > 0 ? '↑' : '↓'} ${Math.abs(d.delta)}% 环比`;
+    ref.tDelta.textContent = `${d.delta > 0 ? '↑' : '↓'}${Math.abs(d.delta)}%`;
+    ref.tLegend.innerHTML = `<span><i class="tl tl--norm"></i>一般 ${total - crit}</span><span><i class="tl tl--crit"></i>紧急 ${crit}</span><span><i class="tl tl--avg"></i>均值</span>`;
+    const tip = ref.trend.querySelector('.t-tip');
+    ref.trend.querySelectorAll('.t-bar').forEach((g) => {
+      g.addEventListener('mouseenter', () => {
+        const i = Number(g.dataset.i);
+        const box = ref.trend.getBoundingClientRect();
+        const r = g.querySelector('.t-hit').getBoundingClientRect();
+        tip.innerHTML = `<b>${d.labels[i]}</b>${d.values[i]} 起<span>紧急 ${d.crit[i]} · 一般 ${d.values[i] - d.crit[i]}</span>`;
+        tip.style.left = `${r.left - box.left + r.width / 2}px`;
+        tip.classList.add('is-on');
+      });
+      g.addEventListener('mouseleave', () => tip.classList.remove('is-on'));
+    });
   }
   ref.trendRange.addEventListener('sl-change', renderTrend);
+  ref.statusCard.addEventListener('click', () => {
+    const hot = api.listCameras().find((c) => ALARM_STATES.has(c.state));
+    if (hot) api.selectCamera(hot.id, { fly: true });
+  });
 
   /* ---------------- 图层 ---------------- */
   ref.tgMarkers.addEventListener('sl-change', () => api.setMarkersVisible(ref.tgMarkers.checked));
@@ -674,10 +877,37 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
   ref.tgExplode.addEventListener('sl-change', () => api.setExploded(ref.tgExplode.checked));
 
   /* ---------------- 工具 ---------------- */
+  function setLayersOpen(open) {
+    hud.classList.toggle('layers-open', open);
+  }
+  function toggleFocus(force) {
+    const on = typeof force === 'boolean' ? force : !hud.classList.contains('is-focus');
+    hud.classList.toggle('is-focus', on);
+    if (on) setLayersOpen(false);
+    syncRightDock();
+  }
+  // 运行统计面板可收起；收起后工具栏自动吸附到右边缘
+  function setStatsHidden(hidden) {
+    hud.classList.toggle('stats-hidden', hidden);
+    ref.statsBtn.classList.toggle('is-active', !hidden);
+    try {
+      localStorage.setItem('iopl.statsHidden', hidden ? '1' : '0');
+    } catch {}
+    syncRightDock();
+  }
+  ref.statsMin.addEventListener('click', () => setStatsHidden(true));
+  ref.layersClose.addEventListener('click', () => setLayersOpen(false));
+  ref.focusExit.addEventListener('click', () => toggleFocus(false));
   hud.querySelector('.tools').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-act]');
     if (!btn) return;
     const act = btn.dataset.act;
+    if (act === 'layers') return setLayersOpen(!hud.classList.contains('layers-open'));
+    if (act === 'focus') return toggleFocus();
+    if (act === 'stats') {
+      if (mode !== 'overview') setMode('overview');
+      return setStatsHidden(!hud.classList.contains('stats-hidden'));
+    }
     if (act === 'zoomIn') api.zoomBy(0.72);
     else if (act === 'zoomOut') api.zoomBy(1.38);
     else if (act === 'reset') api.resetView();
@@ -690,7 +920,7 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
   const syncLighting = (m) => {
     const night = m === 'night';
     hud.querySelector('[data-act="daynight"]').name = night ? 'sun' : 'moon-stars';
-    ref.sbLight.textContent = night ? '星夜' : m === 'dusk' ? '暮光' : '白昼';
+    hud.dataset.light = night ? 'night' : m === 'dusk' ? 'dusk' : 'day';
   };
   const onFs = () => {
     const b = hud.querySelector('[data-act="fullscreen"]');
@@ -699,11 +929,185 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
   document.addEventListener('fullscreenchange', onFs);
 
   const onKey = (e) => {
+    const tag = e.target?.tagName;
+    const typing = tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable || tag === 'SL-INPUT';
+    if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'h' || e.key === 'H')) {
+      toggleFocus();
+      return;
+    }
     if (e.key !== 'Escape') return;
+    if (hud.classList.contains('layers-open')) return setLayersOpen(false);
+    if (popIdx >= 0) return closeClusterPop();
     if (api.isDroneOrbiting()) api.stopDroneOrbit();
     else if (api.getSelectedCamera()) api.selectCamera(null);
   };
   window.addEventListener('keydown', onKey);
+
+  /* ---------------- 点位筛选（底部图例）---------------- */
+  const hiddenGroups = new Set();
+  function applyLegendFilter() {
+    const states = STATE_GROUPS.filter((g) => hiddenGroups.has(g.key)).flatMap((g) => g.states);
+    api.setMarkerStateFilter(states);
+    ref.legend.querySelectorAll('.lgf[data-g]').forEach((b) => {
+      const off = hiddenGroups.has(b.dataset.g);
+      b.classList.toggle('is-off', off);
+      b.setAttribute('aria-pressed', String(!off));
+    });
+    clusterDirty = true;
+  }
+  ref.legend.addEventListener('click', (e) => {
+    const b = e.target.closest('.lgf[data-g]');
+    if (!b) return;
+    const k = b.dataset.g;
+    if (hiddenGroups.has(k)) hiddenGroups.delete(k);
+    else hiddenGroups.add(k);
+    applyLegendFilter();
+  });
+  ref.clusterBtn.addEventListener('click', () => {
+    clusterOn = !clusterOn;
+    ref.clusterBtn.classList.toggle('is-on', clusterOn);
+    ref.clusterBtn.setAttribute('aria-pressed', String(clusterOn));
+    clusterDirty = true;
+  });
+
+  /* ---------------- 右侧停靠：有可见大面板时工具栏让位，否则吸附右边缘 ---------------- */
+  function syncRightDock() {
+    const colRight = hud.querySelector('.col-right');
+    let has = false;
+    if (!hud.classList.contains('is-focus')) {
+      for (const p of colRight.querySelectorAll(':scope > .panel')) {
+        if (getComputedStyle(p).display !== 'none' && p.offsetHeight > 0) {
+          has = true;
+          break;
+        }
+      }
+    }
+    if (hud.classList.contains('has-right') !== has) hud.classList.toggle('has-right', has);
+  }
+
+  try {
+    if (localStorage.getItem('iopl.statsHidden') === '1') hud.classList.add('stats-hidden');
+  } catch {}
+  ref.statsBtn.classList.toggle('is-active', !hud.classList.contains('stats-hidden'));
+
+  /* ---------------- 点位屏幕聚合 ---------------- */
+  // 常规点位的图钉在屏幕上相互压叠时（水滴图钉偏高，按椭圆判定：横向 2.75rem、纵向 3.75rem）合并为聚合气泡；
+  // 告警与选中点位永不聚合
+  let camCache = [];
+  let clusterOn = true;
+  let clusterDirty = true;
+  let lastClusterAt = 0;
+  let lastClusterKey = '';
+  let clusters = [];
+  let rootPx = 16;
+  const readRootPx = () => {
+    rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    clusterDirty = true;
+  };
+  readRootPx();
+  window.addEventListener('resize', readRootPx);
+
+  function computeClusters() {
+    const sel = api.getSelectedCamera();
+    const RX = 2.75 * rootPx;
+    const RY = 3.75 * rootPx;
+    const near = (a, bx, by) => ((a.x - bx) / RX) ** 2 + ((a.y - by) / RY) ** 2 < 1;
+    const pts = [];
+    if (clusterOn && ref.tgMarkers.checked) {
+      for (const c of camCache) {
+        if (ALARM_STATES.has(c.state) || c.id === sel || !api.isMarkerShown(c.id)) continue;
+        const sp = api.getScreenPosition(c.id);
+        if (!sp.visible) continue;
+        pts.push({ id: c.id, x: sp.x, y: sp.y });
+      }
+    }
+    const used = new Set();
+    const groups = [];
+    for (const p of pts) {
+      if (used.has(p.id)) continue;
+      const g = [p];
+      used.add(p.id);
+      let cx = p.x;
+      let cy = p.y;
+      for (const q of pts) {
+        if (used.has(q.id)) continue;
+        if (near(q, cx, cy) || g.some((m) => near(q, m.x, m.y))) {
+          g.push(q);
+          used.add(q.id);
+          cx = g.reduce((s, v) => s + v.x, 0) / g.length;
+          cy = g.reduce((s, v) => s + v.y, 0) / g.length;
+        }
+      }
+      if (g.length > 1) groups.push(g.map((v) => v.id));
+    }
+    const ids = groups.flat().sort();
+    const key = groups.map((g) => g.slice().sort().join(',')).sort().join('|');
+    if (key !== lastClusterKey) {
+      lastClusterKey = key;
+      api.setClusteredMarkers(ids);
+      clusters = groups;
+      while (ref.clusters.children.length < clusters.length) {
+        const n = el('<button class="cluster"><b></b></button>');
+        ref.clusters.appendChild(n);
+      }
+      [...ref.clusters.children].forEach((n, i) => {
+        const g = clusters[i];
+        n.style.display = g ? '' : 'none';
+        if (!g) return;
+        n.dataset.idx = String(i);
+        n.querySelector('b').textContent = g.length;
+        const anyOff = g.some((id) => camCache.find((c) => c.id === id)?.state !== 'online');
+        n.classList.toggle('cluster--mixed', anyOff);
+        n.title = `${g.length} 路摄像头：${g.join('、')}`;
+      });
+      if (popIdx >= 0 && !clusters[popIdx]) closeClusterPop();
+    }
+  }
+
+  function positionClusters() {
+    clusters.forEach((g, i) => {
+      const n = ref.clusters.children[i];
+      let x = 0;
+      let y = 0;
+      for (const id of g) {
+        const sp = api.getScreenPosition(id);
+        x += sp.x;
+        y += sp.y;
+      }
+      x /= g.length;
+      y /= g.length;
+      n.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      if (i === popIdx) ref.clusterPop.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    });
+  }
+
+  let popIdx = -1;
+  function closeClusterPop() {
+    popIdx = -1;
+    ref.clusterPop.classList.remove('is-on');
+  }
+  ref.clusters.addEventListener('click', (e) => {
+    const n = e.target.closest('.cluster');
+    if (!n) return;
+    const i = Number(n.dataset.idx);
+    if (popIdx === i) return closeClusterPop();
+    popIdx = i;
+    const g = clusters[i] || [];
+    ref.clusterPop.innerHTML = `<header>${g.length} 路摄像头 · 已聚合</header><ul>${g
+      .map((id) => {
+        const c = camCache.find((x) => x.id === id);
+        const meta = STATE_META[c?.state] || STATE_META.online;
+        return `<li data-id="${id}"><span class="state tone-${meta.tone}"><i></i></span><b>${id}</b><span>${esc(c?.name || '')}</span></li>`;
+      })
+      .join('')}</ul>`;
+    ref.clusterPop.classList.add('is-on');
+  });
+  ref.clusterPop.addEventListener('click', (e) => {
+    const li = e.target.closest('li[data-id]');
+    if (!li) return;
+    closeClusterPop();
+    api.selectCamera(li.dataset.id, { fly: true });
+  });
 
   /* ---------------- 事件订阅 ---------------- */
   const offs = [
@@ -711,7 +1115,10 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
       if (id) setMode('monitor');
       renderAll();
     }),
-    api.on('state', renderAll),
+    api.on('state', () => {
+      clusterDirty = true;
+      renderAll();
+    }),
     api.on('add', renderAll),
     api.on('remove', renderAll),
     api.on('orbit', ({ active }) => {
@@ -805,7 +1212,7 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
     const txt = `${ht.dir} ${ht.deg}°`;
     if (txt !== lastHeadingTxt) {
       lastHeadingTxt = txt;
-      ref.sbHeading.textContent = txt;
+      ref.northNeedle.style.transform = `rotate(${-h}deg)`;
     }
 
     if (api.isDroneOrbiting()) {
@@ -826,6 +1233,15 @@ export function mountHud(root, api, { setPreviewRectProvider } = {}) {
       }
       lastH = h;
     }
+
+    const nowMs = performance.now();
+    if (clusterDirty || nowMs - lastClusterAt > 120) {
+      lastClusterAt = nowMs;
+      syncRightDock();
+      clusterDirty = false;
+      computeClusters();
+    }
+    positionClusters();
 
     updatePinLabel();
     updateFloorTags();

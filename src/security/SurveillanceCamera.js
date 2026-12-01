@@ -21,7 +21,7 @@ import * as THREE from 'three';
 
 export const CAMERA_STATE_STYLES = {
   // 与 HUD 设计令牌一致：中性石墨底 + 电光蓝品牌色，异常态才使用语义色
-  online: { color: '#3a3530', label: '在线', fov: '#ff8a5c', fovOpacity: 0.15, pulse: false },
+  online: { color: '#3a3530', label: '在线', fov: '#4f7ee8', fovOpacity: 0.15, pulse: false },
   offline: { color: '#8b93a1', label: '离线', fov: '#8b93a1', fovOpacity: 0.06, pulse: false },
   muted: { color: '#aab2bf', label: '静默', fov: '#aab2bf', fovOpacity: 0.08, pulse: false },
   alarm_critical: { color: '#e11d48', label: '紧急告警', fov: '#ff6b6b', fovOpacity: 0.22, pulse: true, speed: 1.6 },
@@ -150,7 +150,7 @@ function getSharedAssets() {
     const key = `${state}|${selected ? 1 : 0}`;
     if (!pinTextures.has(key)) {
       // 在线点位用中性炭灰，选中时换品牌橙；告警态保留各自状态色
-      const color = selected && state === 'online' ? '#f26b3a' : CAMERA_STATE_STYLES[state].color;
+      const color = selected && state === 'online' ? '#2b59c3' : CAMERA_STATE_STYLES[state].color;
       pinTextures.set(key, drawPinTexture(color, selected));
     }
     return pinTextures.get(key);
@@ -240,7 +240,7 @@ function buildFrustum(spec) {
     vertexShader: FRUSTUM_VERT,
     fragmentShader: FRUSTUM_FRAG,
     uniforms: {
-      uColor: { value: new THREE.Color('#ff8a5c') },
+      uColor: { value: new THREE.Color('#4f7ee8') },
       uOpacity: { value: 0.16 },
       uTime: { value: 0 },
     },
@@ -261,7 +261,7 @@ function buildFrustum(spec) {
   }
   const edgeGeo = new THREE.BufferGeometry();
   edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(edgePts, 3));
-  const edgeMat = new THREE.LineBasicMaterial({ color: '#ff8a5c', transparent: true, opacity: 0.75, depthWrite: false });
+  const edgeMat = new THREE.LineBasicMaterial({ color: '#4f7ee8', transparent: true, opacity: 0.75, depthWrite: false });
   const edges = new THREE.LineSegments(edgeGeo, edgeMat);
   edges.name = 'FrustumEdges';
   edges.renderOrder = 21;
@@ -386,7 +386,7 @@ export function createSurveillanceCamera(rawSpec, opts = {}) {
   const footprintGeo = new THREE.BufferGeometry();
   footprintGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(6 * 3), 3));
   const footprintMat = new THREE.MeshBasicMaterial({
-    color: '#ff8a5c',
+    color: '#4f7ee8',
     transparent: true,
     opacity: 0.2,
     depthWrite: false,
@@ -402,7 +402,7 @@ export function createSurveillanceCamera(rawSpec, opts = {}) {
   footprintLineGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(5 * 3), 3));
   const footprintLine = new THREE.Line(
     footprintLineGeo,
-    new THREE.LineBasicMaterial({ color: '#ff8a5c', transparent: true, opacity: 0.9, depthWrite: false })
+    new THREE.LineBasicMaterial({ color: '#4f7ee8', transparent: true, opacity: 0.9, depthWrite: false })
   );
   footprintLine.frustumCulled = false;
   footprintLine.renderOrder = 19;
@@ -434,7 +434,7 @@ export function createSurveillanceCamera(rawSpec, opts = {}) {
     new THREE.Vector3(spec.position[0], spec.position[1] + spec.markerHeight, spec.position[2]),
   ]);
   const leaderMat = new THREE.LineDashedMaterial({
-    color: '#ff8a5c',
+    color: '#4f7ee8',
     dashSize: 0.5,
     gapSize: 0.35,
     transparent: true,
@@ -446,7 +446,7 @@ export function createSurveillanceCamera(rawSpec, opts = {}) {
   leader.renderOrder = 39;
 
   const ringMat = new THREE.MeshBasicMaterial({
-    color: '#ff8a5c',
+    color: '#4f7ee8',
     transparent: true,
     opacity: 0.0,
     depthWrite: false,
@@ -508,13 +508,32 @@ export function createSurveillanceCamera(rawSpec, opts = {}) {
     footprintLineGeo.computeBoundingSphere();
   }
 
+  // 点位可见性由多方共同决定：用户图层开关 / 屏幕聚合 / 图例筛选
+  const vis = { user: true, cluster: false, filter: false };
+  let dim = 0; // 夜间常规点位压暗系数 0..1
+  const pinGrey = new THREE.Color();
+  function applyMarkerVisibility() {
+    markerGroup.visible = vis.user && !vis.cluster && !vis.filter;
+  }
+  const isQuiet = () => !selected && (state === 'online' || state === 'offline' || state === 'muted');
+
+  function applyDim() {
+    // 告警与选中点位保持全亮；常规点位夜间降亮、降不透明度，避免喧宾夺主
+    const d = isQuiet() ? dim : 0;
+    pinGrey.setRGB(1 - 0.5 * d, 1 - 0.48 * d, 1 - 0.44 * d);
+    pinMat.color.copy(pinGrey);
+    pinMat.opacity = 1 - 0.42 * d;
+    leaderMat.opacity = 0.85 * (1 - 0.7 * d);
+  }
+
   function applyVisuals() {
     const style = CAMERA_STATE_STYLES[state];
     pinMat.map = assets.getPinTexture(state, selected);
     pinMat.needsUpdate = true;
-    const k = selected ? 1.3 : 1;
+    // 层级：选中 1.3 > 告警 1.12 > 常规 0.86（常规点位缩小、不发光）
+    const k = selected ? 1.3 : style.pulse ? 1.12 : 0.86;
     pin.scale.set(PIN_SIZE * 0.8 * k, PIN_SIZE * k, 1);
-    const lineColor = selected && state === 'online' ? '#f26b3a' : style.color;
+    const lineColor = selected && state === 'online' ? '#2b59c3' : style.color;
     leaderMat.color.set(lineColor);
     ringMat.color.set(lineColor);
     frustum.mat.uniforms.uColor.value.set(style.fov);
@@ -524,6 +543,7 @@ export function createSurveillanceCamera(rawSpec, opts = {}) {
     footprintMat.color.set(style.fov);
     footprintMat.opacity = selected ? 0.26 : 0.14;
     footprintLine.material.color.set(style.fov);
+    applyDim();
   }
 
   applyVisuals();
@@ -555,7 +575,25 @@ export function createSurveillanceCamera(rawSpec, opts = {}) {
       fovGroup.visible = Boolean(flag);
     },
     setMarkerVisible(flag) {
-      markerGroup.visible = Boolean(flag);
+      vis.user = Boolean(flag);
+      applyMarkerVisibility();
+    },
+    /** 屏幕聚合时隐藏单个图钉（由聚合气泡代替） */
+    setClustered(flag) {
+      vis.cluster = Boolean(flag);
+      applyMarkerVisibility();
+    },
+    /** 图例筛选隐藏 */
+    setFiltered(flag) {
+      vis.filter = Boolean(flag);
+      applyMarkerVisibility();
+    },
+    isMarkerShown: () => vis.user && !vis.filter,
+    setNightDim(f) {
+      const v = Math.max(0, Math.min(1, f));
+      if (Math.abs(v - dim) < 0.005) return;
+      dim = v;
+      applyDim();
     },
     /** 爆炸分层时整体随所属楼层平移 */
     setFloorOffset(dy) {

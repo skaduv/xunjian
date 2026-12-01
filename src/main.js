@@ -86,6 +86,7 @@ function bootstrap() {
     terrain.setDuskFactor(duskFactor, nightFactor);
     roadsAndParking.setDuskFactor(duskFactor, nightFactor);
     vehicleTraffic.setNightFactor(duskFactor);
+    surveillance.setNightDim(Math.max(nightFactor, duskFactor * 0.5));
   });
 
   // 7. 暴露统一外部控制接口 window.CampusTwin
@@ -153,15 +154,17 @@ function bootstrap() {
   // 8. 自适应节能渲染循环：
   // - 后台标签页：完全暂停渲染（0% GPU）
   // - 交互/飞跃/爆炸/昼夜切换：锁帧 60FPS（避免 144Hz/165Hz 显示器无意义空烧显卡）
-  // - 静止观看：锁帧 30FPS 丝滑驱动全路网动态车流、微澜水面与屋顶冷却叶轮，相比高刷屏仍大幅节能
+  // - 静止观看：同样 60FPS（?eco=1 时降为 30FPS 节能）；动态分辨率保证 4K 下稳定 60 帧
   let rafId = 0;
   let disposed = false;
   let lastExplodeFactor = -1;
   let lastRenderMs = 0;
   let elapsed = 0;
 
+  // 4K60：交互与静止均锁 60 帧（高刷屏不空烧）；?eco=1 恢复静止 30 帧节能
+  const ECO = new URLSearchParams(window.location.search).get('eco') === '1';
   const ACTIVE_INTERVAL = 1000 / 60;
-  const IDLE_INTERVAL = 1000 / 30;
+  const IDLE_INTERVAL = ECO ? 1000 / 30 : 1000 / 60;
 
   function animate(now) {
     if (disposed) return;
@@ -175,13 +178,14 @@ function bootstrap() {
     const minInterval = interactive
       ? ACTIVE_INTERVAL
       : cameraLayer.hasActiveAlarms() || highlightLayer.hasActive() || surveillance.hasActivity()
-        ? 1000 / 30
+        ? IDLE_INTERVAL
         : IDLE_INTERVAL;
 
     if (lastRenderMs > 0 && now - lastRenderMs < minInterval - 1) {
       return;
     }
 
+    if (lastRenderMs > 0) studio.reportFrame(now - lastRenderMs);
     const dt = lastRenderMs > 0 ? Math.min((now - lastRenderMs) / 1000, 0.1) : 0.016;
     lastRenderMs = now;
     elapsed += dt;

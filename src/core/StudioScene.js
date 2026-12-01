@@ -40,9 +40,19 @@ export class StudioScene {
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: false,
-      powerPreference: 'default',
+      powerPreference: 'high-performance',
       logarithmicDepthBuffer: false,
     });
+    // 4K60 动态分辨率：renderScale 在 [minScale, 1] 之间按帧时自动调节（?scale=0.75 可固定）
+    const qs = new URLSearchParams(window.location.search);
+    const fixedScale = Number(qs.get('scale'));
+    this.fixedRenderScale = fixedScale > 0 ? Math.min(1, Math.max(0.3, fixedScale)) : null;
+    this.renderScale = this.fixedRenderScale ?? 1;
+    this.minRenderScale = 0.5;
+    this._frameEma = 16.7;
+    this._fpsEma = 60;
+    this._scaleCheckAt = performance.now() + 1500;
+    this._goodSince = 0;
     this.renderer.setSize(this.width, this.height);
     this.renderer.setPixelRatio(this._computeOptimalPixelRatio());
     this.renderer.shadowMap.enabled = true;
@@ -119,10 +129,45 @@ export class StudioScene {
 
   _computeOptimalPixelRatio() {
     const rawDpr = window.devicePixelRatio || 1;
-    const basePixels = Math.max(1, this.width * this.height);
-    const budgetDpr = Math.sqrt(4_800_000 / basePixels);
-    // 1080p 维持 <= 1.5 锐度，4K (3840×2160) 自动锁定 DPR=1.0 避免暴涨至 5760×3240 爆显存
-    return Math.min(rawDpr, 1.5, Math.max(1.0, budgetDpr));
+    const cssPixels = Math.max(1, this.width * this.height);
+    // 预算 = 原生 4K 像素量（3840×2160 ≈ 8.3MP）：4K 屏（无论系统缩放 100% / 150% / 200%）都按原生分辨率出图，
+    // 5K/8K 等超出预算的屏幕再按比例回落；最终乘以动态分辨率系数 renderScale 保 60 帧
+    const budgetDpr = Math.sqrt(8_294_400 / cssPixels);
+    const base = Math.min(rawDpr, 2, Math.max(0.75, budgetDpr));
+    return base * (this.renderScale || 1);
+  }
+
+  /**
+   * 每渲染一帧由主循环上报两帧间隔（ms）。持续低于 ~54 帧时降低渲染分辨率，
+   * 稳定满 60 帧 3 秒后逐步回升，直到原生分辨率。
+   */
+  reportFrame(intervalMs) {
+    if (!(intervalMs > 0) || intervalMs > 60) return; // 静止 / 刚唤醒的长间隔不计入
+    this._frameEma += (intervalMs - this._frameEma) * 0.1;
+    this._fpsEma = 1000 / this._frameEma;
+    if (this.fixedRenderScale != null) return;
+    const now = performance.now();
+    if (now < this._scaleCheckAt) return;
+    let next = this.renderScale;
+    if (this._frameEma > 18.5 && this.renderScale > this.minRenderScale) {
+      next = Math.max(this.minRenderScale, this.renderScale - 0.1);
+      this._goodSince = 0;
+    } else if (this._frameEma < 17.4 && this.renderScale < 1) {
+      if (!this._goodSince) this._goodSince = now;
+      if (now - this._goodSince > 3000) {
+        next = Math.min(1, this.renderScale + 0.05);
+        this._goodSince = now;
+      }
+    } else {
+      this._goodSince = 0;
+    }
+    if (Math.abs(next - this.renderScale) > 0.001) {
+      this.renderScale = next;
+      this.renderer.setPixelRatio(this._computeOptimalPixelRatio());
+      this._scaleCheckAt = now + 1200; // 分辨率切换后留出稳定窗口
+    } else {
+      this._scaleCheckAt = now + 250;
+    }
   }
 
   wake(durationMs = 800) {
@@ -568,6 +613,9 @@ export class StudioScene {
       geometries: this.renderer.info.memory.geometries,
       textures: this.renderer.info.memory.textures,
       pixelRatio: this.renderer.getPixelRatio(),
+      renderScale: Number(this.renderScale.toFixed(2)),
+      fps: Math.round(this._fpsEma),
+      drawingBuffer: `${this.renderer.domElement.width}×${this.renderer.domElement.height}`,
     };
   }
 

@@ -25,6 +25,7 @@ export function createSurveillanceSystem() {
   let selectedId = null;
   let fovMode = 'selected';
   let markersVisible = true;
+  let stateFilter = new Set();
   let explodeFactor = 0;
   let hiddenFloors = new Set();
   const raycaster = new THREE.Raycaster();
@@ -115,6 +116,7 @@ export function createSurveillanceSystem() {
       const cam = cams.get(id);
       if (!cam || !normalizeCameraState(state)) return false;
       cam.setState(state);
+      cam.setFiltered(stateFilter.has(cam.getState()) && cam.id !== selectedId);
       emit('state', { id, state: cam.getState() });
       return true;
     },
@@ -125,7 +127,10 @@ export function createSurveillanceSystem() {
       if (selectedId) cams.get(selectedId)?.setSelected(false);
       selectedId = next;
       if (selectedId) cams.get(selectedId).setSelected(true);
-      for (const cam of cams.values()) applyFov(cam);
+      for (const cam of cams.values()) {
+        applyFov(cam);
+        cam.setFiltered(stateFilter.has(cam.getState()) && cam.id !== selectedId);
+      }
       emit('select', selectedId);
       return selectedId;
     },
@@ -153,6 +158,32 @@ export function createSurveillanceSystem() {
 
     getMarkersVisible() {
       return markersVisible;
+    },
+
+    /** 图例筛选：hiddenStates 中的状态点位不显示 */
+    setStateFilter(hiddenStates) {
+      stateFilter = new Set(hiddenStates || []);
+      for (const cam of cams.values()) cam.setFiltered(stateFilter.has(cam.getState()) && cam.id !== selectedId);
+    },
+
+    getStateFilter() {
+      return [...stateFilter];
+    },
+
+    /** 屏幕聚合：ids 中的点位隐藏图钉，由 HUD 聚合气泡代替 */
+    setClustered(ids) {
+      const set = new Set(ids || []);
+      for (const cam of cams.values()) cam.setClustered(set.has(cam.id));
+    },
+
+    /** 点位是否参与显示（用户图层开关 + 筛选 + 所属楼层可见） */
+    isMarkerShown(id) {
+      const cam = cams.get(id);
+      return Boolean(cam && cam.root.visible && cam.isMarkerShown());
+    },
+
+    setNightDim(f) {
+      for (const cam of cams.values()) cam.setNightDim(f);
     },
 
     syncExplosion(f) {
